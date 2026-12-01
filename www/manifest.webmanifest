@@ -1,0 +1,25 @@
+{
+  "name": "大航海紀元：蒼藍覺醒",
+  "short_name": "大航海紀元",
+  "description": "雙畫風 3D 航海冒險 × 12 關戰役 × 3 大傳說 Boss × 道具大亂鬥",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c1930",
+  "theme_color": "#0c1930",
+  "icons": [
+    {
+      "src": "./art/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./art/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

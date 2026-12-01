@@ -1,0 +1,12 @@
+{
+  "appId": "com.grandhorizon.azure",
+  "appName": "大航海紀元",
+  "webDir": "www",
+  "backgroundColor": "#0c1930",
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "scrollEnabled": false,
+    "preferredContentMode": "mobile"
+  }
+}

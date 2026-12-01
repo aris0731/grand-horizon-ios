@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 2,
+  "gameVersion": "2.0.0",
+  "title": {
+    "zh": "大航海紀元：蒼藍覺醒",
+    "en": "Grand Horizon: Azure Awakening",
+    "ja": "グランドホライズン：蒼藍の覚醒"
+  },
+  "heroes": [
+    {
+      "id": "luya_redsail",
+      "name": "路亞・赤帆",
+      "title": "草帽熱血冒險船長",
+      "shipName": "烈陽號 (Solaris Gale)",
+      "styleArchetype": "pirate_adventure",
+      "primaryColor": "#ef4444",
+      "secondaryColor": "#fbbf24",
+      "accentColor": "#f97316",
+      "hatType": "straw_hat",
+      "cutInArt": "./art/cutin_luya.svg",
+      "glbPath": "./models/ship_luya.glb",
+      "maxHp": 1350,
+      "armor": 38,
+      "speed": 33,
+      "turnRate": 1.15,
+      "cannonDmg": 125,
+      "cannonCd": 1.8,
+      "vlsDmg": 155,
+      "vlsCd": 5.5,
+      "ciwsChance": 0.50,
+      "ultName": "紅蓮霸王破浪斬！",
+      "ultShout": "把這片大海連同風暴一起劈開吧！！",
+      "ultDesc": "釋放橫跨海域的巨型紅蓮火焰海浪斬擊，對前方敵艦與海怪造成毀滅重創並點燃灼燒！",
+      "passive": "熱血連擊：每次命中累積額外 15% 必殺氣力。"
+    },
+    {
+      "id": "sota_thunder",
+      "name": "雷影・颯太",
+      "title": "疾風雷遁忍術艦長",
+      "shipName": "疾風丸 (Tempest Shinobi)",
+      "styleArchetype": "shinobi_stealth",
+      "primaryColor": "#1d4ed8",
+      "secondaryColor": "#22d3ee",
+      "accentColor": "#38bdf8",
+      "hatType": "headband",
+      "cutInArt": "./art/cutin_sota.svg",
+      "glbPath": "./models/ship_sota.glb",
+      "maxHp": 1150,
+      "armor": 32,
+      "speed": 41,
+      "turnRate": 1.45,
+      "cannonDmg": 110,
+      "cannonCd": 1.45,
+      "vlsDmg": 185,
+      "vlsCd": 5.0,
+      "ciwsChance": 0.62,
+      "ultName": "千雷落・九天雷獄！",
+      "ultShout": "秘奧義・千雷降臨，化作蒼藍雷海吧！！",
+      "ultDesc": "召喚分形青藍天雷精準轟擊範圍內所有敵艦，造成高額穿甲雷傷並麻痺減速 5 秒！",
+      "passive": "神速迴避：極速航行且 CIWS／雷電攔截率高達 62%。"
+    },
+    {
+      "id": "marco_star",
+      "name": "馬可・星躍",
+      "title": "紅帽歡樂星躍隊長",
+      "shipName": "星虹號 (Starlight Turbo)",
+      "styleArchetype": "party_turbo",
+      "primaryColor": "#dc2626",
+      "secondaryColor": "#2563eb",
+      "accentColor": "#fde047",
+      "hatType": "red_cap",
+      "cutInArt": "./art/cutin_marco.svg",
+      "glbPath": "./models/ship_marco.glb",
+      "maxHp": 1450,
+      "armor": 44,
+      "speed": 37,
+      "turnRate": 1.32,
+      "cannonDmg": 115,
+      "cannonCd": 1.55,
+      "vlsDmg": 145,
+      "vlsCd": 4.8,
+      "ciwsChance": 0.56,
+      "ultName": "無敵彩虹星・渦輪連彈！",
+      "ultShout": "出發囉！彩虹星星全力衝刺——！！",
+      "ultDesc": "8 秒無敵彩虹星狀態！航速翻倍、全武器冷卻縮短 65%、直接撞擊敵艦可將其彈飛重傷！",
+      "passive": "幸運星體質：拾取「？」問號道具箱時額外回復 12% 耐久並獲得金幣。"
+    }
+  ],
+  "crewRoster": [
+    {
+      "id": "nav_mina",
+      "name": "海圖師・米娜",
+      "role": "首席航海士",
+      "icon": "🧭",
+      "cost": 0,
+      "bonus": { "speedMult": 0.08, "turnMult": 0.12 },
+      "desc": "全艦航速 +8%、操舵轉向靈敏度 +12%。"
+    },
+    {
+      "id": "gunner_kuro",
+      "name": "砲術長・黑鐵",
+      "role": "重火砲專家",
+      "icon": "🔥",
+      "cost": 450,
+      "bonus": { "dmgMult": 0.14, "cdMult": -0.08 },
+      "desc": "主砲與飛彈傷害 +14%、裝填冷卻縮短 8%。"
+    },
+    {
+      "id": "eng_aria",
+      "name": "神盾技師・艾莉亞",
+      "role": "防空與護盾工程師",
+      "icon": "🛡",
+      "cost": 520,
+      "bonus": { "shieldBonus": 220, "ciwsBonus": 0.10 },
+      "desc": "開局能量護盾 +220、CIWS 攔截成功率 +10%。"
+    },
+    {
+      "id": "broker_ren",
+      "name": "大商會長・蓮",
+      "role": "貿易與懸賞經紀人",
+      "icon": "💰",
+      "cost": 600,
+      "bonus": { "goldMult": 0.25, "ultGainMult": 0.15 },
+      "desc": "戰役與貿易金幣收益 +25%、必殺技蓄氣速度 +15%。"
+    }
+  ],
+  "campaignStages": [
+    { "id": "act1_1", "act": 1, "num": 1, "name": "1-1 晨曦破曉哨站", "weather": "clear", "enemies": 3, "enemyScale": 0.72, "bossId": null, "rewardGold": 320, "rewardGems": 12, "desc": "驅逐騷擾晨曦貿易港的先遣海盜快艇。" },
+    { "id": "act1_2", "act": 1, "num": 2, "name": "1-2 翡翠暗礁護航", "weather": "clear", "enemies": 4, "enemyScale": 0.80, "bossId": null, "rewardGold": 380, "rewardGems": 14, "desc": "穿越珊瑚礁群並攔截翡翠灣私掠艦隊。" },
+    { "id": "act1_3", "act": 1, "num": 3, "name": "1-3 落日商路阻擊戰", "weather": "sunset", "enemies": 4, "enemyScale": 0.88, "bossId": null, "rewardGold": 440, "rewardGems": 16, "desc": "在黃金晚霞下擊潰包夾商船的雙編隊敵艦。" },
+    { "id": "act1_4", "act": 1, "num": 4, "name": "1-4【第一章終戰】深淵克拉肯甦醒", "weather": "storm", "enemies": 2, "enemyScale": 0.85, "bossId": "kraken_boss", "rewardGold": 950, "rewardGems": 40, "desc": "暴風雨中討伐傳說海王類「深淵克拉肯」（50% 血量進入狂暴二階段）！" },
+
+    { "id": "act2_1", "act": 2, "num": 5, "name": "2-1 雷鳴海峽封鎖線", "weather": "clear", "enemies": 4, "enemyScale": 0.96, "bossId": null, "rewardGold": 520, "rewardGems": 18, "desc": "突破黑鐵艦隊架設的高速巡洋艦封鎖網。" },
+    { "id": "act2_2", "act": 2, "num": 6, "name": "2-2 蒼藍飛彈雨演習", "weather": "sunset", "enemies": 5, "enemyScale": 1.04, "bossId": null, "rewardGold": 600, "rewardGems": 20, "desc": "運用 ECM 與 CIWS 化解大規模 VLS 飛彈齊射！" },
+    { "id": "act2_3", "act": 2, "num": 7, "name": "2-3 疾風夜襲反擊", "weather": "storm", "enemies": 5, "enemyScale": 1.12, "bossId": null, "rewardGold": 680, "rewardGems": 22, "desc": "在狂風暴雨的視線壓力下殲滅敵方主力艦群。" },
+    { "id": "act2_4", "act": 2, "num": 8, "name": "2-4【第二章終戰】黑鐵霸主超航母", "weather": "sunset", "enemies": 3, "enemyScale": 1.0, "bossId": "iron_dreadnought", "rewardGold": 1350, "rewardGems": 55, "desc": "正面強襲全武裝現代斜角甲板超航母要塞！" },
+
+    { "id": "act3_1", "act": 3, "num": 9, "name": "3-1 黃金環礁大混戰", "weather": "clear", "enemies": 5, "enemyScale": 1.18, "bossId": null, "rewardGold": 780, "rewardGems": 24, "desc": "爭奪傳說秘寶海域的精銳賞金獵人艦隊。" },
+    { "id": "act3_2", "act": 3, "num": 10, "name": "3-2 熾焰黃昏決戰圈", "weather": "sunset", "enemies": 6, "enemyScale": 1.24, "bossId": null, "rewardGold": 860, "rewardGems": 28, "desc": "高強度 6 艦圍攻，善用「？」道具箱與必殺特寫突圍！" },
+    { "id": "act3_3", "act": 3, "num": 11, "name": "3-3 龍怒風暴走廊", "weather": "storm", "enemies": 6, "enemyScale": 1.30, "bossId": null, "rewardGold": 960, "rewardGems": 32, "desc": "穿越最終雷暴海域，擊敗龍王近衛艦隊。" },
+    { "id": "act3_4", "act": 3, "num": 12, "name": "3-4【最終決戰】蒼穹海龍王・利維坦", "weather": "storm", "enemies": 3, "enemyScale": 1.18, "bossId": "azure_leviathan", "rewardGold": 2200, "rewardGems": 100, "desc": "與九節騰躍的傳說蒼穹海龍王展開史詩級海洋終戰！" }
+  ],
+  "itemBoxPool": [
+    { "id": "rainbow_star", "name": "無敵彩虹星", "icon": "⭐", "color": "#fde047", "desc": "5.5 秒無敵＋高速衝刺，撞擊敵艦造成 320 傷害！" },
+    { "id": "triple_homing", "name": "三連追蹤紅彈", "icon": "🚀", "color": "#ef4444", "desc": "立刻免費齊射 3 枚高追蹤高爆導彈！" },
+    { "id": "turbo_current", "name": "超級海流渦輪", "icon": "💨", "color": "#22d3ee", "desc": "6 秒極速渦輪推進＋主砲射速翻倍！" },
+    { "id": "aegis_bubble", "name": "蒼藍神盾護罩", "icon": "🛡", "color": "#38bdf8", "desc": "立刻展開 420 點能量護盾並擊落周圍飛彈！" },
+    { "id": "thunder_cloud", "name": "九天落雷卷軸", "icon": "⚡", "color": "#c084fc", "desc": "對全場所有敵艦劈下分形閃電造成 220 傷害！" },
+    { "id": "repair_feast", "name": "豪華海賊大餐", "icon": "🍖", "color": "#34d399", "desc": "瞬間回復 35% 最大船體耐久並充滿 35% 必殺氣力！" }
+  ],
+  "ports": [
+    { "id": "dawn_harbor", "name": "晨曦貿易港", "x": -175, "z": 165, "color": "#38bdf8", "buy": { "spice": 40, "pearl": 95, "steel": 70 }, "sell": { "spice": 55, "pearl": 145, "steel": 95 } },
+    { "id": "emerald_cove", "name": "翡翠海盜灣", "x": 185, "z": 150, "color": "#34d399", "buy": { "spice": 85, "pearl": 50, "steel": 90 }, "sell": { "spice": 135, "pearl": 65, "steel": 120 } },
+    { "id": "thunder_isle", "name": "雷鳴忍島", "x": -185, "z": -160, "color": "#c084fc", "buy": { "spice": 90, "pearl": 100, "steel": 42 }, "sell": { "spice": 125, "pearl": 135, "steel": 58 } },
+    { "id": "gold_atoll", "name": "黃金秘寶環礁", "x": 185, "z": -165, "color": "#fbbf24", "buy": { "spice": 75, "pearl": 80, "steel": 80 }, "sell": { "spice": 145, "pearl": 155, "steel": 145 } }
+  ],
+  "tradeGoods": [
+    { "id": "spice", "name": "赤道秘境香料", "icon": "🌶" },
+    { "id": "pearl", "name": "深海月光珍珠", "icon": "🦪" },
+    { "id": "steel", "name": "神盾鍛造晶鋼", "icon": "⚙" }
+  ],
+  "bosses": [
+    { "id": "kraken_boss", "name": "【海王類 Boss】深淵克拉肯", "kind": "kraken", "maxHp": 2800, "armor": 32, "rewardGold": 950, "rewardGems": 40, "desc": "擁有 8 條巨型舞動觸手的傳說級深海巨獸，50% 血量進入狂暴海嘯模式！" },
+    { "id": "iron_dreadnought", "name": "【現代要塞 Boss】黑鐵霸主超航母", "kind": "carrier", "maxHp": 3600, "armor": 58, "rewardGold": 1350, "rewardGems": 55, "desc": "全武裝現代斜角甲板重甲超航母，發射密集 VLS 飛彈雨與甲板機群壓制！" },
+    { "id": "azure_leviathan", "name": "【傳說終極 Boss】蒼穹海龍王・利維坦", "kind": "leviathan", "maxHp": 4400, "armor": 52, "rewardGold": 2200, "rewardGems": 100, "desc": "九節身軀騰浪游動的蒼藍巨龍，操控雷暴衝擊波與高速連發雷彈！" }
+  ],
+  "upgrades": [
+    { "id": "hull", "name": "英雄船塢改裝", "maxLevel": 5, "costs": [250, 520, 900, 1400, 2100], "desc": "全艦最大耐久 +12%、航速 +5%" },
+    { "id": "firepower", "name": "火砲與秘技強化", "maxLevel": 5, "costs": [280, 580, 980, 1520, 2250], "desc": "主砲、VLS 飛彈與必殺技傷害 +12%" },
+    { "id": "aegis", "name": "神盾防空與護盾", "maxLevel": 5, "costs": [260, 540, 920, 1450, 2150], "desc": "CIWS 攔截率 +5%、初始護盾 +80" },
+    { "id": "tavern", "name": "海員酒館（夥伴共鳴）", "maxLevel": 5, "costs": [240, 500, 860, 1350, 2000], "desc": "必殺氣力累積速度 +15%、勝利金幣 +12%" }
+  ]
+}

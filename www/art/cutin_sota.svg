@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320">
+  <defs>
+    <linearGradient id="bgSota" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="320" fill="url(#bgSota)"/>
+  <g stroke="#67e8f9" stroke-width="4" opacity="0.6">
+    <line x1="0" y1="45" x2="900" y2="25"/><line x1="0" y1="150" x2="900" y2="120"/><line x1="0" y1="265" x2="900" y2="240"/>
+  </g>
+  <!-- Shinobi Captain Bust -->
+  <g transform="translate(215,165)">
+    <!-- Spiky Anime Hair -->
+    <polygon points="-80,-75 -115,-25 -75,-20 -95,-115 -35,-92 0,-145 38,-92 98,-115 76,-22 115,-25 78,-75" fill="#0f172a" stroke="#22d3ee" stroke-width="4"/>
+    <path d="M-54 -52 L54 -52 L44 40 Q0 66 -44 40 Z" fill="#fed7aa" stroke="#0f172a" stroke-width="7"/>
+    <!-- Metallic Headband -->
+    <rect x="-58" y="-66" width="116" height="26" rx="5" fill="#1e293b" stroke="#0f172a" stroke-width="5"/>
+    <rect x="-30" y="-62" width="60" height="18" rx="3" fill="#94a3b8" stroke="#0f172a" stroke-width="4"/>
+    <polygon points="0,-59 -8,-53 2,-53 -3,-47 8,-54 -1,-54" fill="#22d3ee"/>
+    <!-- Sharp Glowing Eyes -->
+    <polygon points="-38,-14 -8,-6 -34,4" fill="#0f172a"/>
+    <polygon points="38,-14 8,-6 34,4" fill="#0f172a"/>
+    <circle cx="-18" cy="-6" r="5" fill="#22d3ee"/>
+    <circle cx="18" cy="-6" r="5" fill="#22d3ee"/>
+    <!-- Ninja Mask & High Collar -->
+    <path d="M-50 10 L50 10 L96 155 L-96 155 Z" fill="#1e3a8a" stroke="#0f172a" stroke-width="7"/>
+  </g>
+  <!-- Jagged Cyan Lightning Bolt -->
+  <polygon points="460,15 620,120 555,145 785,295 600,195 665,168 410,60" fill="#67e8f9" stroke="#ffffff" stroke-width="5"/>
+</svg>

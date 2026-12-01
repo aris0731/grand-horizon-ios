@@ -1,0 +1,16 @@
+{
+  "name": "grand-horizon-ios",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Grand Horizon: Azure Awakening v2.0 — Native iOS Capacitor Wrapper",
+  "scripts": {
+    "sync:ios": "npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.2.0",
+    "@capacitor/ios": "^7.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.2.0"
+  }
+}

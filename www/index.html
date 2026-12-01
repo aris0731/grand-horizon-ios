@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="大航海紀元" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0c1930" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="art/apple-touch-icon.png" />
+  <title>大航海紀元：蒼藍覺醒 v2.0 — 動漫賽璐璐 × 現代寫實雙風格 3D 航海大作</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="ocean-canvas"></canvas>
+
+  <!-- Anime Ultimate Full-Screen Cut-In Banner -->
+  <div id="cutin-overlay" class="cutin-overlay hidden">
+    <div class="cutin-strip">
+      <img id="cutin-img" src="" alt="必殺技特寫" />
+      <div class="cutin-text">
+        <div id="cutin-hero-tag" class="cutin-tag">ULTIMATE OVERDRIVE</div>
+        <div id="cutin-ult-name" class="cutin-title">紅蓮霸王破浪斬！</div>
+        <div id="cutin-shout" class="cutin-shout">把這片大海連同風暴一起劈開吧！！</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hub Layer (Floats over live 3D GLSL Ocean + Rotating Authored Hero Warship!) -->
+  <div id="hub-layer" class="ui-layer">
+    <header class="topbar">
+      <div class="brand">
+        <div class="emblem">🌊</div>
+        <div>
+          <div class="brand-title" id="brand-title">大航海紀元：蒼藍覺醒</div>
+          <div class="brand-sub" id="brand-sub">GRAND HORIZON v2.0 · 雙畫風 IBL 海洋 × 12 關戰役 × 3 大傳說 Boss × AAA 特效</div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="pill gold"><span>🪙</span><strong id="res-gold">500</strong></div>
+        <div class="pill gem"><span>💎</span><strong id="res-gems">20</strong></div>
+        <div class="pill star"><span>★</span><strong id="res-stars">0/36</strong></div>
+        <button class="btn btn-sm" id="btn-weather-toggle" type="button">☀️ 晴空</button>
+        <button class="btn btn-sm btn-style" id="btn-style-toggle" type="button">✨ 風格：動漫 (V)</button>
+        <button class="btn btn-sm" id="btn-lang-toggle" type="button">🌐 繁中</button>
+        <button class="btn btn-sm" id="btn-settings" type="button">⚙️</button>
+        <button class="btn btn-sm" id="btn-mute" type="button">🔊</button>
+      </div>
+    </header>
+
+    <nav class="nav-row">
+      <button class="tab-btn active" data-tab="campaign" id="tab-campaign">🗺 12 關主線戰役</button>
+      <button class="tab-btn" data-tab="modes" id="tab-modes">🧭 自由玩法（3 模式）</button>
+      <button class="tab-btn" data-tab="heroes" id="tab-heroes">🔥 動漫主角（3 位）</button>
+      <button class="tab-btn" data-tab="upgrades" id="tab-upgrades">⚓ 船塢與船員編組</button>
+    </nav>
+
+    <section id="hub-content" class="hub-panel"></section>
+  </div>
+
+  <!-- Live 3D Gameplay HUD -->
+  <div id="play-layer" class="play-layer hidden">
+    <div class="play-top">
+      <div class="hud-card">
+        <div class="row">
+          <strong id="hud-mode-label" style="color:#fde047;">開放海域冒險</strong>
+          <span class="badge" id="hud-enemies-left">敵艦 5</span>
+          <span class="badge hidden" id="hud-dom-score">制海 0:0</span>
+          <span class="badge hidden" id="hud-arena-time">03:00</span>
+          <span class="badge combo hidden" id="hud-combo">🔥 3 HIT</span>
+        </div>
+        <div class="muted" style="margin-top:4px;"><strong>V</strong> 切換動漫⇄寫實 · <strong>Esc</strong> 暫停設定 · 撞擊黃色 <strong>「？」箱</strong> 與 <strong>加速環</strong></div>
+      </div>
+
+      <div class="hud-card" id="hud-target-box" style="cursor:pointer;">
+        <div class="muted">鎖定目標（Tab / 點擊切換）</div>
+        <strong id="hud-target-name">搜尋中…</strong>
+        <div class="bar-bg"><div id="hud-target-bar" class="bar-fill red" style="width:100%"></div></div>
+        <div class="muted" id="hud-target-dist">--m</div>
+      </div>
+
+      <div class="play-top-right">
+        <canvas id="radar-canvas" width="136" height="136"></canvas>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-sm btn-style" id="btn-play-style" type="button">✨ 動漫(V)</button>
+          <button class="btn btn-sm" id="btn-play-pause" type="button">⏸ 設定</button>
+          <button class="btn btn-sm btn-danger" id="btn-exit-mode" type="button">返港</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cinematic Boss Phase Health Bar -->
+    <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+      <div class="boss-bar-head">
+        <strong id="boss-bar-name">【海王類 Boss】深淵克拉肯</strong>
+        <span id="boss-bar-phase" class="badge">PHASE 1</span>
+        <span id="boss-bar-hp" class="muted">2800 / 2800</span>
+      </div>
+      <div class="boss-bar-track">
+        <div id="boss-bar-fill" class="boss-bar-fill" style="width:100%"></div>
+        <div class="boss-phase-notch" title="50% 狂暴二階段"></div>
+      </div>
+    </div>
+
+    <div id="port-dock-prompt" class="port-prompt hidden">
+      <button class="btn btn-accent" id="btn-open-port-trade" type="button">🏝 已進入港口海域！點擊停靠貿易賺金幣</button>
+    </div>
+
+    <div id="play-feed" class="play-feed"></div>
+
+    <div class="play-bottom">
+      <div class="helm-box">
+        <div class="row"><span>旗艦耐久 / 護盾</span><strong id="hud-hp-text">1350 / 1350</strong></div>
+        <div class="bar-bg"><div id="hud-hp-bar" class="bar-fill green" style="width:100%"></div></div>
+        <div class="row" style="margin-top:4px;"><span>🔥 必殺技氣力 (U)</span><strong id="hud-ult-text">45%</strong></div>
+        <div class="bar-bg"><div id="hud-ult-bar" class="bar-fill ult" style="width:45%"></div></div>
+        <div class="helm-row">
+          <button class="btn btn-sm" id="btn-left" type="button">◀ 左舵(A)</button>
+          <button class="btn btn-sm" id="btn-slower" type="button">▼ 減速(S)</button>
+          <strong id="hud-speed" style="min-width:54px; text-align:center; color:#67e8f9;">18 節</strong>
+          <button class="btn btn-sm" id="btn-faster" type="button">▲ 加速(W)</button>
+          <button class="btn btn-sm" id="btn-right" type="button">右舵(D) ▶</button>
+        </div>
+      </div>
+
+      <div class="skill-dock">
+        <button class="sk-btn" id="btn-cannon" type="button"><span class="sk-key">Space</span><strong>主砲齊射</strong><span id="cd-cannon" class="sk-cd">就緒</span></button>
+        <button class="sk-btn" id="btn-vls" type="button"><span class="sk-key">Q</span><strong>追蹤飛彈</strong><span id="cd-vls" class="sk-cd">就緒</span></button>
+        <button class="sk-btn" id="btn-dash" type="button"><span class="sk-key">E</span><strong>渦輪/ECM</strong><span id="cd-dash" class="sk-cd">就緒</span></button>
+        <button class="sk-btn sk-ult" id="btn-ult" type="button"><span class="sk-key">U 必殺特寫</span><strong id="lbl-ult">紅蓮破浪斬</strong><span id="cd-ult" class="sk-cd">蓄氣中</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-root" class="modal-backdrop hidden"></div>
+  <div id="toast-container"></div>
+
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

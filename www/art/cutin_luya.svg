@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320">
+  <defs>
+    <linearGradient id="bgLuya" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7f1d1d"/>
+      <stop offset="50%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#ef4444"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="320" fill="url(#bgLuya)"/>
+  <!-- Manga Speed Lines -->
+  <g stroke="#fde047" stroke-width="5" opacity="0.55">
+    <line x1="0" y1="30" x2="900" y2="10"/><line x1="0" y1="90" x2="900" y2="55"/>
+    <line x1="0" y1="240" x2="900" y2="210"/><line x1="0" y1="295" x2="900" y2="270"/>
+  </g>
+  <polygon points="0,0 560,0 470,320 0,320" fill="#111827" opacity="0.28"/>
+  <!-- Stylized Straw-Hat Captain Bust -->
+  <g transform="translate(210,165)">
+    <ellipse cx="0" cy="-64" rx="145" ry="34" fill="#fbbf24" stroke="#0f172a" stroke-width="7"/>
+    <path d="M-85 -68 Q0 -160 85 -68 Z" fill="#f59e0b" stroke="#0f172a" stroke-width="7"/>
+    <rect x="-82" y="-82" width="164" height="18" rx="6" fill="#dc2626" stroke="#0f172a" stroke-width="5"/>
+    <path d="M-56 -55 L56 -55 L46 38 Q0 68 -46 38 Z" fill="#fed7aa" stroke="#0f172a" stroke-width="7"/>
+    <!-- Fierce Shonen Eyes & Grin -->
+    <path d="M-36 -18 L-8 -8 L-34 2 Z" fill="#0f172a"/>
+    <path d="M36 -18 L8 -8 L34 2 Z" fill="#0f172a"/>
+    <circle cx="-18" cy="-8" r="5" fill="#fef08a"/>
+    <circle cx="18" cy="-8" r="5" fill="#fef08a"/>
+    <path d="M-26 22 Q0 42 28 20 Q0 30 -26 22 Z" fill="#ffffff" stroke="#0f172a" stroke-width="5"/>
+    <path d="M-82 62 L82 62 L115 160 L-115 160 Z" fill="#ef4444" stroke="#0f172a" stroke-width="7"/>
+  </g>
+  <!-- Flame Slash Arc -->
+  <path d="M360 280 Q560 120 880 40 L895 110 Q610 185 400 310 Z" fill="url(#flame)" stroke="#0f172a" stroke-width="6"/>
+</svg>
