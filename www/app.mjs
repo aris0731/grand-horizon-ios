@@ -350,13 +350,28 @@ function updatePlayHud(snap) {
     bossWrap.classList.add("hidden");
   }
 
+  const ind = $("#enemy-indicator");
   if (snap.target) {
     $("#hud-target-name").textContent = snap.target.name;
     $("#hud-target-bar").style.width = `${Math.max(0, Math.min(100, (snap.target.hp / snap.target.maxHp) * 100))}%`;
     $("#hud-target-dist").textContent = `耐久 ${snap.target.hp}/${snap.target.maxHp} · ${snap.target.dist}m`;
+    if (snap.target.screen && ind) {
+      const s = snap.target.screen;
+      ind.classList.remove("hidden");
+      ind.classList.toggle("onscreen", !s.offscreen);
+      ind.style.left = `${s.x}px`;
+      ind.style.top = `${s.y}px`;
+      const arrow = s.offscreen
+        ? (Math.abs(Math.cos(s.angle)) > Math.abs(Math.sin(s.angle))
+            ? (Math.cos(s.angle) > 0 ? "▶" : "◀")
+            : (Math.sin(s.angle) > 0 ? "▼" : "▲"))
+        : "🎯";
+      ind.textContent = `${arrow} ${snap.target.dist}m`;
+    }
   } else {
     $("#hud-target-name").textContent = "自由航行中";
     $("#hud-target-dist").textContent = "探索港口與道具箱";
+    if (ind) ind.classList.add("hidden");
   }
 
   $("#cd-cannon").textContent = snap.cd.cannon > 0.05 ? `${snap.cd.cannon.toFixed(1)}s` : "就緒";
@@ -517,6 +532,7 @@ function returnHub() {
   $("#play-layer").classList.add("hidden");
   $("#port-dock-prompt").classList.add("hidden");
   $("#boss-bar-wrap").classList.add("hidden");
+  $("#enemy-indicator")?.classList.add("hidden");
   $("#hub-layer").classList.remove("hidden");
   world.setPaused(false);
   world.setWeather(profile.weather);
@@ -590,6 +606,7 @@ async function boot() {
   document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => { activeTab = b.dataset.tab; renderHub(); }));
 
   $("#btn-exit-mode").addEventListener("click", returnHub);
+  $("#btn-play-cam")?.addEventListener("click", () => world.toggleTacticalCam());
   $("#btn-open-port-trade").addEventListener("click", () => { if (nearPort) openPortTradeModal(nearPort); });
   $("#hud-target-box").addEventListener("click", () => world.cycleTarget());
   $("#btn-cannon").addEventListener("click", () => world.fireCannon());

@@ -1,5 +1,5 @@
 // Grand Horizon v2.0 Offline Service Worker — Full offline iOS PWA caching!
-const CACHE_NAME = "grand-horizon-v2.0.1";
+const CACHE_NAME = "grand-horizon-v2.0.2";
 const PRECACHE_URLS = [
   "./",
   "./index.html",

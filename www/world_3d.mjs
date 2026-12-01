@@ -54,9 +54,10 @@ export class GrandHorizon3D {
     this.hitStopTimer = 0;
     this.camShake = 0;
     this.camYaw = 0;
-    this.camPitch = 0.34;
-    this.camDist = 44;
+    this.camPitch = 0.46;
+    this.camDist = 68;
     this.tacticalCam = false;
+    this._lookTarget = new THREE.Vector3();
     this.keys = new Set();
     this.touchSteer = 0;
     this.combo = 0;
@@ -85,7 +86,8 @@ export class GrandHorizon3D {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 1800);
+    this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.5, 2200);
+    this._applyResponsiveCameraProjection(window.innerWidth, window.innerHeight);
 
     // RoomEnvironment PBR IBL balanced so whites/sails stay crisp and never overexpose!
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -147,18 +149,38 @@ export class GrandHorizon3D {
     this.timer.connect(document);
     this.elapsed = 0;
 
-    window.addEventListener("resize", () => {
-      const w = window.innerWidth, h = window.innerHeight;
+    const handleResize = () => {
+      const vv = window.visualViewport;
+      const w = Math.round(vv ? vv.width : window.innerWidth);
+      const h = Math.round(vv ? vv.height : window.innerHeight);
+      if (w < 10 || h < 10) return;
       const newDpr = Math.min(window.devicePixelRatio || 1, 2);
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
+      this._applyResponsiveCameraProjection(w, h);
       this.renderer.setPixelRatio(newDpr);
-      this.renderer.setSize(w, h);
+      this.renderer.setSize(w, h, false);
       this.composer.setPixelRatio(newDpr);
       this.composer.setSize(w, h);
-    });
+    };
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("orientationchange", () => setTimeout(handleResize, 160));
+    window.visualViewport?.addEventListener("resize", handleResize);
 
     this.renderer.setAnimationLoop(() => this._tick());
+  }
+
+  _applyResponsiveCameraProjection(w, h) {
+    const aspect = w / Math.max(1, h);
+    // Wide naval battlefield FOV: 64° in landscape, auto-expanded up to 78° in narrow portrait so sides stay visible!
+    const fov = aspect < 1 ? Math.min(78, 64 + (1 - aspect) * 28) : 64;
+    this.camera.fov = fov;
+    this.camera.aspect = aspect;
+    this.camera.updateProjectionMatrix();
+  }
+
+  toggleTacticalCam() {
+    this.tacticalCam = !this.tacticalCam;
+    this.onFeed?.(this.tacticalCam ? "🔭 切換為【高空戰術廣角視角】" : "🎥 切換為【寬廣追蹤主視角】");
+    return this.tacticalCam;
   }
 
   _initInput() {
@@ -193,7 +215,7 @@ export class GrandHorizon3D {
       if (dragging && !moved && e.button === 0 && this.mode !== "showcase" && !this.paused) this.fireCannon();
       dragging = false;
     });
-    this.canvas.addEventListener("wheel", (e) => { this.camDist = Math.max(22, Math.min(125, this.camDist + e.deltaY * 0.05)); }, { passive: true });
+    this.canvas.addEventListener("wheel", (e) => { this.camDist = Math.max(28, Math.min(160, this.camDist + e.deltaY * 0.06)); }, { passive: true });
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
     // Native iOS / Mobile Touch Camera Orbit (1-finger drag) + Pinch-to-Zoom (2-finger)
@@ -214,11 +236,11 @@ export class GrandHorizon3D {
         const dx = e.touches[0].clientX - tx, dy = e.touches[0].clientY - ty;
         if (Math.hypot(dx, dy) > 4) touchMoved = true;
         this.camYaw -= dx * 0.007;
-        this.camPitch = Math.max(0.16, Math.min(1.12, this.camPitch + dy * 0.005));
+        this.camPitch = Math.max(0.20, Math.min(1.18, this.camPitch + dy * 0.005));
         tx = e.touches[0].clientX; ty = e.touches[0].clientY;
       } else if (e.touches.length === 2) {
         const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-        if (pinchDist > 0) this.camDist = Math.max(22, Math.min(125, this.camDist - (d - pinchDist) * 0.12));
+        if (pinchDist > 0) this.camDist = Math.max(28, Math.min(160, this.camDist - (d - pinchDist) * 0.14));
         pinchDist = d;
       }
     }, { passive: true });
@@ -319,7 +341,8 @@ export class GrandHorizon3D {
     this._clearWorld();
     this.activeStage = stage;
     this.camYaw = 0;
-    this.camDist = 46;
+    this.camPitch = 0.46;
+    this.camDist = 68;
 
     if (stage?.weather) this.setWeather(stage.weather);
     else if (weather) this.setWeather(weather);
@@ -1132,14 +1155,31 @@ export class GrandHorizon3D {
       this.sun.target.position.set(this.player.x, 0, this.player.z);
 
       if (this.tacticalCam) {
-        this.camera.position.lerp(this._tmpVec.set(this.player.x + sx, 130 + sy, this.player.z + 82), Math.min(1, dt * 6));
+        this.camera.position.lerp(this._tmpVec.set(this.player.x + sx, 165 + sy, this.player.z + 105), Math.min(1, dt * 6));
         this.camera.lookAt(this.player.x, 0, this.player.z);
       } else {
+        // Wide elevated naval chase camera with forward look-ahead so enemies ahead are always clearly visible!
         const yaw = this.player.heading + Math.PI + this.camYaw;
         const h = Math.cos(this.camPitch) * this.camDist;
-        const desired = this._tmpVec.set(this.player.x + Math.sin(yaw) * h + sx, Math.sin(this.camPitch) * this.camDist + 7 + sy, this.player.z + Math.cos(yaw) * h);
+        const desired = this._tmpVec.set(
+          this.player.x + Math.sin(yaw) * h + sx,
+          Math.sin(this.camPitch) * this.camDist + 13 + sy,
+          this.player.z + Math.cos(yaw) * h
+        );
         this.camera.position.lerp(desired, Math.min(1, dt * 6.5));
-        this.camera.lookAt(this.player.x, 4.0, this.player.z);
+        // Look ahead of bow (+24m) and softly bias toward locked enemy for clear battlefield sightlines
+        let lx = this.player.x + Math.sin(this.player.heading) * 24;
+        let lz = this.player.z + Math.cos(this.player.heading) * 24;
+        const locked = this.getLockedTarget();
+        if (locked) {
+          const ex = locked.x - this.player.x, ez = locked.z - this.player.z;
+          const ed = Math.max(1, Math.hypot(ex, ez));
+          const bias = Math.min(18, ed * 0.16);
+          lx += (ex / ed) * bias;
+          lz += (ez / ed) * bias;
+        }
+        this._lookTarget.lerp(new THREE.Vector3(lx, 3.0, lz), Math.min(1, dt * 5.0));
+        this.camera.lookAt(this._lookTarget);
       }
     }
 
@@ -1341,6 +1381,23 @@ export class GrandHorizon3D {
     if (!this.player) return null;
     const tgt = this.getLockedTarget();
     const boss = this.ships.find((s) => s.alive && s.isBoss) || null;
+    let targetScreen = null;
+    if (tgt) {
+      this._tmpVec.set(tgt.x, tgt.isBoss ? 12 : 6, tgt.z).project(this.camera);
+      const behind = this._tmpVec.z > 1;
+      let sx = (this._tmpVec.x * 0.5 + 0.5) * window.innerWidth;
+      let sy = (-this._tmpVec.y * 0.5 + 0.5) * window.innerHeight;
+      if (behind) {
+        sx = window.innerWidth - sx;
+        sy = window.innerHeight - 54;
+      }
+      const pad = 42;
+      const offscreen = behind || sx < pad || sx > window.innerWidth - pad || sy < pad || sy > window.innerHeight - pad;
+      sx = Math.max(pad, Math.min(window.innerWidth - pad, sx));
+      sy = Math.max(pad, Math.min(window.innerHeight - pad, sy));
+      const angle = Math.atan2(sy - window.innerHeight * 0.5, sx - window.innerWidth * 0.5);
+      targetScreen = { x: Math.round(sx), y: Math.round(sy), offscreen, angle };
+    }
     return {
       hp: Math.round(this.player.hp),
       maxHp: this.player.maxHp,
@@ -1353,7 +1410,7 @@ export class GrandHorizon3D {
       scores: this.mode === "fleet_clash" ? { ally: Math.round(this.scores.ally), enemy: Math.round(this.scores.enemy) } : null,
       arenaTimer: this.mode === "party_arena" ? Math.ceil(this.arenaTimer) : null,
       boss: boss ? { name: boss.name, hp: Math.round(boss.hp), maxHp: boss.maxHp, enraged: boss.enraged } : null,
-      target: tgt ? { name: tgt.name, hp: Math.round(tgt.hp), maxHp: tgt.maxHp, dist: Math.round(Math.hypot(tgt.x - this.player.x, tgt.z - this.player.z)) } : null,
+      target: tgt ? { name: tgt.name, hp: Math.round(tgt.hp), maxHp: tgt.maxHp, dist: Math.round(Math.hypot(tgt.x - this.player.x, tgt.z - this.player.z)), screen: targetScreen } : null,
     };
   }
 }

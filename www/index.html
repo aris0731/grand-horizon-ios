@@ -92,13 +92,17 @@
 
       <div class="play-top-right">
         <canvas id="radar-canvas" width="136" height="136"></canvas>
-        <div style="display:flex; gap:6px;">
+        <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
+          <button class="btn btn-sm" id="btn-play-cam" type="button">🔭 視角</button>
           <button class="btn btn-sm btn-style" id="btn-play-style" type="button">✨ 動漫(V)</button>
           <button class="btn btn-sm" id="btn-play-pause" type="button">⏸ 設定</button>
           <button class="btn btn-sm btn-danger" id="btn-exit-mode" type="button">返港</button>
         </div>
       </div>
     </div>
+
+    <!-- 3D Projected Locked Enemy Reticle / Off-Screen Direction Arrow -->
+    <div id="enemy-indicator" class="enemy-indicator hidden">🎯 100m</div>
 
     <!-- Cinematic Boss Phase Health Bar -->
     <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
