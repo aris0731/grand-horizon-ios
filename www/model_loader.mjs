@@ -100,46 +100,53 @@ export function buildHeroShip3D(heroDef, team = "player") {
     return mesh;
   };
 
-  const primary = team === "enemy" ? "#dc2626" : team === "ally" ? "#10b981" : heroDef.primaryColor;
-  const secondary = team === "enemy" ? "#1e1b4b" : heroDef.secondaryColor;
-  const accent = team === "enemy" ? "#fb7185" : heroDef.accentColor;
+  const primary = team === "enemy" ? "#991b1b" : team === "ally" ? "#0f766e" : heroDef.primaryColor;
+  const secondary = team === "enemy" ? "#1f2937" : heroDef.secondaryColor;
+  const accent = team === "enemy" ? "#f87171" : heroDef.accentColor;
 
   const isPirate = heroDef.styleArchetype === "pirate_adventure";
   const isShinobi = heroDef.styleArchetype === "shinobi_stealth";
 
   const steelTex = getNavalSteelTextures(primary);
-  const darkSteelTex = getNavalSteelTextures("#1e293b");
+  const darkSteelTex = getNavalSteelTextures("#263244");
   const woodTex = getWoodDeckTextures();
   const winTex = getBridgeWindowTexture();
 
   const hullMat = new THREE.MeshStandardMaterial({
-    color: "#ffffff",
+    color: "#f1f5f9",
     map: steelTex.map,
     bumpMap: steelTex.bumpMap,
-    bumpScale: 0.08,
-    roughness: 0.34,
-    metalness: 0.42,
+    bumpScale: 0.09,
+    roughness: 0.42,
+    metalness: 0.36,
   });
-  const keelMat = new THREE.MeshStandardMaterial({ color: "#7f1d1d", roughness: 0.55, metalness: 0.25 });
+  const keelMat = new THREE.MeshStandardMaterial({ color: "#5c1a1a", roughness: 0.65, metalness: 0.15 });
   const trimMat = new THREE.MeshStandardMaterial({
+    color: "#d4a853",
+    bumpMap: darkSteelTex.bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.34,
+    metalness: 0.68,
+  });
+  const cabinMat = new THREE.MeshStandardMaterial({
     color: secondary,
     bumpMap: darkSteelTex.bumpMap,
     bumpScale: 0.04,
-    roughness: 0.32,
-    metalness: 0.55,
+    roughness: 0.44,
+    metalness: 0.38,
   });
   const deckMat = isPirate
-    ? new THREE.MeshStandardMaterial({ map: woodTex.map, bumpMap: woodTex.bumpMap, bumpScale: 0.06, roughness: 0.72, metalness: 0.08 })
-    : new THREE.MeshStandardMaterial({ map: darkSteelTex.map, bumpMap: darkSteelTex.bumpMap, bumpScale: 0.05, roughness: 0.48, metalness: 0.45 });
+    ? new THREE.MeshStandardMaterial({ map: woodTex.map, bumpMap: woodTex.bumpMap, bumpScale: 0.07, roughness: 0.76, metalness: 0.05 })
+    : new THREE.MeshStandardMaterial({ map: darkSteelTex.map, bumpMap: darkSteelTex.bumpMap, bumpScale: 0.05, roughness: 0.52, metalness: 0.38 });
   const winMat = new THREE.MeshStandardMaterial({
     map: winTex,
-    emissive: "#0ea5e9",
+    emissive: "#0284c7",
     emissiveMap: winTex,
-    emissiveIntensity: 0.9,
-    roughness: 0.14,
-    metalness: 0.85,
+    emissiveIntensity: 0.35,
+    roughness: 0.18,
+    metalness: 0.82,
   });
-  const glowMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 1.9, roughness: 0.2 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.85, roughness: 0.28, metalness: 0.4 });
 
   // 1. Authored Extruded Curved Warship Hull + Red Anti-Fouling Keel Line
   const hullGeo = createExtrudedHullGeometry(20.5, isShinobi ? 2.5 : 2.9, 2.35, isPirate);
@@ -158,15 +165,15 @@ export function buildHeroShip3D(heroDef, team = "player") {
   deckPlate.receiveShadow = true;
   root.add(deckPlate);
 
-  // Glowing Side Trim + Armored Bulwark Rails
+  // Brushed Brass Gunwale Trim Rails (replaces garish neon glow strips!)
   for (const sx of [-1, 1]) {
     const railX = sx * (isShinobi ? 2.25 : 2.6);
-    const rail = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.42, 14.5, 2, 0.06), trimMat);
+    const rail = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.46, 14.8, 2, 0.06), trimMat);
     rail.position.set(railX, 2.75, -0.4);
     root.add(rail);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 13.8), glowMat);
-    strip.position.set(railX + sx * 0.12, 1.9, 0.2);
-    root.add(strip);
+    const waterlineStripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 14.0), new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.65 }));
+    waterlineStripe.position.set(railX + sx * 0.10, 1.35, 0.2);
+    root.add(waterlineStripe);
   }
 
   // Sculpted Figurehead Emblem & Bow Bowsprit
@@ -191,60 +198,65 @@ export function buildHeroShip3D(heroDef, team = "player") {
     }
   }
 
-  // 2. Multi-Tier Bridge Superstructure + Glowing Glass Canopy + Rotating Radar Dish
-  const bridgeLow = register(new THREE.Mesh(new RoundedBoxGeometry(3.8, 2.1, 5.4, 2, 0.16), trimMat), 1.03);
-  bridgeLow.position.set(0, 3.6, -3.5);
+  // 2. Stepped Command Bridge + Raised Hero Quarterdeck Pedestal (so Captain is 100% visible from behind!)
+  const bridgeLow = register(new THREE.Mesh(new RoundedBoxGeometry(4.0, 2.1, 5.4, 2, 0.16), cabinMat), 1.03);
+  bridgeLow.position.set(0, 3.55, -3.9);
   root.add(bridgeLow);
 
-  const bridgeTop = register(new THREE.Mesh(new RoundedBoxGeometry(3.1, 1.45, 3.4, 2, 0.14), hullMat), 1.03);
-  bridgeTop.position.set(0, 5.2, -3.1);
+  const bridgeTop = register(new THREE.Mesh(new RoundedBoxGeometry(3.2, 1.15, 3.6, 2, 0.14), hullMat), 1.03);
+  bridgeTop.position.set(0, 4.95, -3.7);
   root.add(bridgeTop);
 
-  const bridgeWin = new THREE.Mesh(new THREE.BoxGeometry(3.18, 0.72, 1.9), winMat);
-  bridgeWin.position.set(0, 5.35, -2.25);
+  // Brass Hero Command Platform Ring atop Stern Bridge
+  const commandPad = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.95, 0.35, 16), trimMat);
+  commandPad.position.set(0, 5.65, -3.6);
+  root.add(commandPad);
+
+  const bridgeWin = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.58, 1.9), winMat);
+  bridgeWin.position.set(0, 4.95, -2.6);
   root.add(bridgeWin);
 
-  // Rotating Aegis Radar Dish atop Bridge
+  // Rotating Aegis Radar Dish offset slightly forward on mast
   const radarPivot = new THREE.Group();
-  radarPivot.position.set(0, 6.25, -3.3);
-  const radarStem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 0.9, 8), trimMat);
-  const radarBar = new THREE.Mesh(new RoundedBoxGeometry(2.4, 0.34, 0.22, 2, 0.06), glowMat);
-  radarBar.position.y = 0.5;
+  radarPivot.position.set(0, 9.6, 2.2);
+  const radarStem = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.85, 8), trimMat);
+  const radarBar = new THREE.Mesh(new RoundedBoxGeometry(2.2, 0.28, 0.20, 2, 0.06), trimMat);
+  radarBar.position.y = 0.45;
   radarPivot.add(radarStem, radarBar);
   root.add(radarPivot);
 
-  // Mast + Billowing Painted Crest Sail / Shinobi Swept Aero-Wings
-  const mast = register(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.34, 9.6, 10), trimMat), 1.05);
-  mast.position.set(0, 7.2, -0.8);
+  // Forward Sleek Mast + High Furled-Bottom Crest Sail (positioned forward & compact so it NEVER blocks Captain or sightline!)
+  const mast = register(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.30, 7.6, 10), trimMat), 1.05);
+  mast.position.set(0, 6.0, 2.2);
   root.add(mast);
 
-  const yardArm = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 7.8, 8), trimMat);
+  const yardArm = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 5.4, 8), trimMat);
   yardArm.rotation.z = Math.PI / 2;
-  yardArm.position.set(0, 10.1, -0.5);
+  yardArm.position.set(0, 8.6, 2.4);
   root.add(yardArm);
 
   const sailPivot = new THREE.Group();
-  sailPivot.position.set(0, 7.5, -0.5);
+  sailPivot.position.set(0, 6.7, 2.4);
   if (isShinobi) {
     for (const sx of [-1, 1]) {
       const wingShape = new THREE.Shape();
       wingShape.moveTo(0, 0);
-      wingShape.lineTo(sx * 4.8, -1.2);
-      wingShape.lineTo(sx * 3.8, -2.5);
-      wingShape.lineTo(0, -1.4);
+      wingShape.lineTo(sx * 4.2, -0.9);
+      wingShape.lineTo(sx * 3.3, -2.0);
+      wingShape.lineTo(0, -1.1);
       wingShape.closePath();
-      const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.24, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06 });
-      const wing = register(new THREE.Mesh(wingGeo, glowMat), 1.05);
-      wing.position.set(sx * 0.2, 0.8, -0.4);
+      const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.22, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05 });
+      const wing = register(new THREE.Mesh(wingGeo, cabinMat), 1.05);
+      wing.position.set(sx * 0.2, 0.5, -0.2);
       sailPivot.add(wing);
     }
   } else {
     const sailTex = getSailCrestTexture(heroDef.styleArchetype, primary, accent);
-    const sailGeo = new THREE.PlaneGeometry(7.2, 5.4, 10, 8);
+    const sailGeo = new THREE.PlaneGeometry(5.0, 3.6, 10, 8);
     const pos = sailGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i);
-      pos.setZ(i, Math.cos((x / 3.6) * 1.15) * 1.32 * Math.cos((y / 2.7) * 0.72));
+      pos.setZ(i, Math.cos((x / 2.5) * 1.15) * 0.95 * Math.cos((y / 1.8) * 0.72));
     }
     sailGeo.computeVertexNormals();
     const sail = new THREE.Mesh(sailGeo, new THREE.MeshStandardMaterial({
@@ -252,7 +264,7 @@ export function buildHeroShip3D(heroDef, team = "player") {
       emissive: "#000000",
       emissiveIntensity: 0.0,
       side: THREE.DoubleSide,
-      roughness: 0.82,
+      roughness: 0.85,
       metalness: 0.0,
     }));
     sail.castShadow = true;
@@ -262,69 +274,75 @@ export function buildHeroShip3D(heroDef, team = "player") {
 
   // 3. Articulated Dual-Barrel Railgun / Naval Main Turret (with recoil barrels!)
   const turretPivot = new THREE.Group();
-  turretPivot.position.set(0, 2.75, 5.8);
-  const tHull = register(new THREE.Mesh(new RoundedBoxGeometry(2.3, 1.05, 2.6, 2, 0.22), trimMat), 1.04);
+  turretPivot.position.set(0, 2.75, 6.8);
+  const tHull = register(new THREE.Mesh(new RoundedBoxGeometry(2.3, 1.05, 2.6, 2, 0.22), cabinMat), 1.04);
   tHull.position.y = 0.52;
   turretPivot.add(tHull);
   const barrels = [];
   for (const bx of [-0.42, 0.42]) {
     const bGroup = new THREE.Group();
     bGroup.position.set(bx, 0.62, 1.2);
-    const barrel = register(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.21, 3.6, 10), hullMat), 1.06);
+    const barrel = register(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 3.8, 10), hullMat), 1.06);
     barrel.rotation.x = Math.PI / 2;
-    barrel.position.z = 1.6;
-    const muzzleRing = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.35, 10), glowMat);
+    barrel.position.z = 1.7;
+    const muzzleRing = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.36, 10), trimMat);
     muzzleRing.rotation.x = Math.PI / 2;
-    muzzleRing.position.z = 3.3;
+    muzzleRing.position.z = 3.5;
     bGroup.add(barrel, muzzleRing);
     turretPivot.add(bGroup);
     barrels.push(bGroup);
   }
   root.add(turretPivot);
 
-  // 4. ARTICULATED 3D ANIME HERO CAPTAIN ON FOREDECK (Jointed Arms, Flowing Cape, Weapon, Face!)
+  // 4. HEROIC-SCALE 3D ANIME CAPTAIN STANDING PROUDLY ON THE RAISED COMMAND QUARTERDECK!
+  // 2.15x heroic anime proportions, completely unobstructed by sails, visible from chase camera at all times!
   const captainGroup = new THREE.Group();
-  captainGroup.position.set(0, 2.68, 8.8);
+  captainGroup.position.set(0, 5.82, -3.55);
+  captainGroup.scale.setScalar(2.15);
   const skinMat = new THREE.MeshStandardMaterial({ color: "#fed7aa", roughness: 0.55 });
-  const coatMat = new THREE.MeshStandardMaterial({ color: primary, roughness: 0.42, metalness: 0.12 });
-  const bootsMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.6 });
-  const capeMat = new THREE.MeshStandardMaterial({ color: secondary, roughness: 0.48, side: THREE.DoubleSide });
+  const coatMat = new THREE.MeshStandardMaterial({ color: primary, roughness: 0.44, metalness: 0.08 });
+  const bootsMat = new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.65 });
+  const capeMat = new THREE.MeshStandardMaterial({ color: secondary, roughness: 0.52, side: THREE.DoubleSide });
 
   // Legs
   for (const lx of [-0.22, 0.22]) {
-    const leg = register(new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.46, 6, 8), bootsMat), 1.08);
+    const leg = register(new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.46, 6, 8), bootsMat), 1.07);
     leg.position.set(lx, 0.38, 0);
     captainGroup.add(leg);
   }
-  // Torso & Sash Belt
-  const torso = register(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.92, 10), coatMat), 1.07);
+  // Torso, Broad Shoulders & Gold Belt
+  const torso = register(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.36, 0.94, 10), coatMat), 1.06);
   torso.position.y = 1.08;
-  const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.22, 10), glowMat);
+  const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 10), trimMat);
   sash.position.y = 0.78;
+  for (const sx of [-0.52, 0.52]) {
+    const pauldron = register(new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), trimMat), 1.06);
+    pauldron.position.set(sx, 1.44, 0);
+    captainGroup.add(pauldron);
+  }
   captainGroup.add(torso, sash);
 
-  // Articulated Arms (Right arm raised pointing forward/holding blade!)
-  const leftArm = register(new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.52, 6, 8), coatMat), 1.08);
-  leftArm.position.set(-0.54, 1.12, 0.08);
-  leftArm.rotation.z = 0.28;
+  // Articulated Arms (Right arm holds hero signature weapon & swings when firing!)
+  const leftArm = register(new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.52, 6, 8), coatMat), 1.07);
+  leftArm.position.set(-0.56, 1.12, 0.08);
+  leftArm.rotation.z = 0.30;
   const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.52, 1.38, 0.05);
-  const rightArm = register(new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.56, 6, 8), coatMat), 1.08);
+  rightArmPivot.position.set(0.54, 1.38, 0.05);
+  const rightArm = register(new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.56, 6, 8), coatMat), 1.07);
   rightArm.position.set(0.08, -0.1, 0.34);
   rightArm.rotation.x = Math.PI * 0.38;
-  // Hero Weapon / Prop in Hand
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 1.45), glowMat);
-  blade.position.set(0.12, 0.02, 1.12);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 1.65), glowMat);
+  blade.position.set(0.12, 0.04, 1.24);
   rightArmPivot.add(rightArm, blade);
   captainGroup.add(leftArm, rightArmPivot);
 
-  // Flowing Wind Cape
+  // Flowing Heroic Cape (iconic silhouette visible from rear chase camera!)
   const capePivot = new THREE.Group();
-  capePivot.position.set(0, 1.45, -0.34);
-  const capeGeo = new THREE.PlaneGeometry(1.2, 1.45, 4, 4);
+  capePivot.position.set(0, 1.48, -0.34);
+  const capeGeo = new THREE.PlaneGeometry(1.42, 1.68, 4, 4);
   const capeMesh = register(new THREE.Mesh(capeGeo, capeMat), 1.04);
-  capeMesh.position.set(0, -0.62, -0.22);
-  capeMesh.rotation.x = 0.36;
+  capeMesh.position.set(0, -0.72, -0.26);
+  capeMesh.rotation.x = 0.42;
   capePivot.add(capeMesh);
   captainGroup.add(capePivot);
 

@@ -8,42 +8,42 @@ const $ = (s) => document.querySelector(s);
 const I18N = {
   zh: {
     brand: "大航海紀元：蒼藍覺醒",
-    sub: "GRAND HORIZON v2.0 · 雙畫風 IBL 海洋 × 12 關戰役 × 3 大傳說 Boss × AAA 特效",
-    tabCampaign: "🗺 12 關主線戰役",
-    tabModes: "🧭 自由玩法（3 模式）",
-    tabHeroes: "🔥 動漫主角（3 位）",
-    tabUpgrades: "⚓ 船塢與船員編組",
-    styleAnime: "✨ 動漫 (V)",
-    styleReal: "🎬 寫實 (V)",
-    langLabel: "🌐 繁中",
-    weatherLabels: { clear: "☀️ 晴空", sunset: "🌇 落日", storm: "⛈ 暴風雨" },
+    sub: "GRAND HORIZON · 蒼藍海域冒險",
+    tabCampaign: "主線戰役",
+    tabModes: "自由航行",
+    tabHeroes: "船長選擇",
+    tabUpgrades: "船塢改裝",
+    styleAnime: "動漫風 (V)",
+    styleReal: "寫實風 (V)",
+    langLabel: "繁中",
+    weatherLabels: { clear: "晴空", sunset: "落日", storm: "暴風雨" },
     acts: ["第一章：蒼藍群島（Boss：深淵克拉肯）", "第二章：黑鐵海峽（Boss：黑鐵超航母）", "第三章：龍怒深淵（終戰：蒼穹海龍王）"],
   },
   en: {
     brand: "Grand Horizon: Azure Awakening",
-    sub: "GRAND HORIZON v2.0 · Dual-Style PBR/Cel Ocean · 12-Stage Campaign · 3 Bosses",
-    tabCampaign: "🗺 12-Stage Campaign",
-    tabModes: "🧭 Free Modes (3)",
-    tabHeroes: "🔥 Captains (3)",
-    tabUpgrades: "⚓ Shipyard & Crew",
-    styleAnime: "✨ Anime (V)",
-    styleReal: "🎬 Realistic (V)",
-    langLabel: "🌐 EN",
-    weatherLabels: { clear: "☀️ Clear", sunset: "🌇 Sunset", storm: "⛈ Storm" },
-    acts: ["Act I: Azure Archipelago (Boss: Abyssal Kraken)", "Act II: Iron Blockade (Boss: Dreadnought Carrier)", "Act III: Tempest Abyss (Final Boss: Azure Leviathan)"],
+    sub: "GRAND HORIZON · NAVAL ACTION",
+    tabCampaign: "Campaign",
+    tabModes: "Free Modes",
+    tabHeroes: "Captains",
+    tabUpgrades: "Shipyard",
+    styleAnime: "Anime (V)",
+    styleReal: "Realistic (V)",
+    langLabel: "EN",
+    weatherLabels: { clear: "Clear", sunset: "Sunset", storm: "Storm" },
+    acts: ["Act I: Azure Archipelago (Abyssal Kraken)", "Act II: Iron Blockade (Dreadnought Carrier)", "Act III: Tempest Abyss (Azure Leviathan)"],
   },
   ja: {
     brand: "グランドホライズン：蒼藍の覚醒",
-    sub: "GRAND HORIZON v2.0 · アニメ⇄リアル切替 × 全12章キャンペーン × 3大ボス",
-    tabCampaign: "🗺 12章キャンペーン",
-    tabModes: "🧭 フリーモード(3種)",
-    tabHeroes: "🔥 主人公(3名)",
-    tabUpgrades: "⚓ 造船所＆クルー",
-    styleAnime: "✨ アニメ(V)",
-    styleReal: "🎬 リアル(V)",
-    langLabel: "🌐 日本語",
-    weatherLabels: { clear: "☀️ 晴天", sunset: "🌇 夕焼け", storm: "⛈ 嵐" },
-    acts: ["第1章：蒼藍諸島（ボス：深淵クラーケン）", "第2章：黒鉄海峡（ボス：超空母要塞）", "第3章：龍怒深淵（最終ボス：蒼穹海龍王）"],
+    sub: "GRAND HORIZON · 蒼藍の海域",
+    tabCampaign: "キャンペーン",
+    tabModes: "フリー航行",
+    tabHeroes: "船長選択",
+    tabUpgrades: "造船所",
+    styleAnime: "アニメ (V)",
+    styleReal: "リアル (V)",
+    langLabel: "日本語",
+    weatherLabels: { clear: "晴天", sunset: "夕焼け", storm: "嵐" },
+    acts: ["第1章：蒼藍諸島（深淵クラーケン）", "第2章：黒鉄海峡（超空母要塞）", "第3章：龍怒深淵（蒼穹海龍王）"],
   },
 };
 
@@ -57,6 +57,7 @@ let world = null;
 let activeTab = "campaign";
 let nearPort = null;
 let settingsOpen = false;
+let alertTimer = null;
 
 function t() { return I18N[profile?.lang] || I18N.zh; }
 
@@ -64,17 +65,17 @@ function toast(msg) {
   const d = document.createElement("div");
   d.className = "toast"; d.textContent = msg;
   $("#toast-container").appendChild(d);
-  setTimeout(() => d.remove(), 3400);
+  setTimeout(() => d.remove(), 2600);
 }
 
-function addFeed(msg) {
-  const box = $("#play-feed");
-  if (!box) return;
-  const line = document.createElement("div");
-  line.className = "feed-line"; line.textContent = msg;
-  box.appendChild(line);
-  while (box.children.length > 4) box.removeChild(box.firstChild);
-  setTimeout(() => line.remove(), 5200);
+// Single crisp ephemeral banner (max 1 line, auto-clears after 1.8s — ZERO stacked message spam!)
+function showBriefAlert(msg) {
+  const el = $("#alert-banner");
+  if (!el || !msg) return;
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  if (alertTimer) clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => el.classList.add("hidden"), 1850);
 }
 
 function save() {
@@ -105,7 +106,7 @@ function triggerCutInBanner(heroDef) {
   el.style.animation = "none";
   void el.offsetWidth;
   el.style.animation = "";
-  setTimeout(() => el.classList.add("hidden"), 1550);
+  setTimeout(() => el.classList.add("hidden"), 1500);
 }
 
 function updateTop() {
@@ -124,7 +125,7 @@ function updateTop() {
 
   const isReal = profile.visualStyle === "realistic";
   $("#btn-style-toggle").textContent = isReal ? L.styleReal : L.styleAnime;
-  $("#btn-play-style").textContent = isReal ? L.styleReal : L.styleAnime;
+  $("#btn-play-style").textContent = isReal ? "寫實" : "動漫";
   $("#btn-weather-toggle").textContent = L.weatherLabels[profile.weather] || L.weatherLabels.clear;
   $("#btn-lang-toggle").textContent = L.langLabel;
 }
@@ -142,8 +143,8 @@ function renderHub() {
     box.innerHTML = `
       <div class="row">
         <div>
-          <h3>🗺 3 大章節・12 關主線戰役（已獲 <span style="color:#fde047;">★ ${profile.getTotalStars()}/36</span>）</h3>
-          <p class="muted">目前旗艦：<strong>${hero.name}・${hero.shipName}</strong> ｜ 隨行船員：<strong>${crew ? `${crew.icon} ${crew.name}` : "無"}</strong></p>
+          <h3>主線戰役（★ ${profile.getTotalStars()}/36）</h3>
+          <p class="muted">旗艦：<strong>${hero.name}・${hero.shipName}</strong> ｜ 副官：<strong>${crew ? crew.name : "無"}</strong></p>
         </div>
       </div>
     `;
@@ -168,11 +169,11 @@ function renderHub() {
           </div>
           <div class="muted">${st.desc}</div>
           <div class="row">
-            <span style="color:#fde047; font-size:13px;">${starStr}</span>
-            <span class="muted">🪙 ${st.rewardGold} · 💎 ${st.rewardGems}</span>
+            <span style="color:#f5d07a; font-size:13px;">${starStr}</span>
+            <span class="muted">金幣 ${st.rewardGold} · 晶石 ${st.rewardGems}</span>
           </div>
           <button class="btn btn-sm ${st.bossId ? "btn-accent" : "btn-primary"}" type="button" ${!unlocked ? "disabled" : ""}>
-            ${unlocked ? (st.bossId ? "⚔ 討伐章節 Boss" : "⚓ 出擊關卡") : "🔒 通關上一關解鎖"}
+            ${unlocked ? (st.bossId ? "挑戰 Boss" : "出擊") : "尚未解鎖"}
           </button>
         `;
         if (unlocked) {
@@ -186,32 +187,32 @@ function renderHub() {
     box.innerHTML = `
       <div class="row">
         <div>
-          <h3>🧭 自由選擇 3 大玩法模式（目前出戰：<span style="color:#fde047;">${hero.name}・${hero.shipName}</span>）</h3>
-          <p class="muted">拖曳 3D 海面可 360° 欣賞金屬反光 IBL 戰艦，按 <strong>V</strong> 即時切換「動漫賽璐璐」與「現代寫實」海洋！</p>
+          <h3>自由玩法（目前出戰：${hero.name}・${hero.shipName}）</h3>
+          <p class="muted">滑動海面可旋轉檢視戰艦與甲板船長，按 V 鍵隨時切換動漫與寫實畫風。</p>
         </div>
       </div>
       <div class="grid">
         <div class="card">
-          <strong>🌊 模式 1：開放海域冒險・港口貿易・3 大傳說 Boss</strong>
-          <p class="muted">暢遊 4 座燈塔港口低買高賣、穿越加速海流環、撞擊「？」道具箱，並挑戰 3 大傳說 Boss（含 50% 血量狂暴二階段）！</p>
+          <strong>開放海域・貿易與巨獸討伐</strong>
+          <p class="muted">在 4 座貿易港低買高賣，挑戰 3 大傳說級海怪與重甲航母。</p>
           <select id="boss-pick" class="input-field">
             ${data.bosses.map((b) => `<option value="${b.id}">${b.name}</option>`).join("")}
           </select>
-          <button class="btn btn-accent" id="go-open-sea" type="button">⚓ 啟航開放海域冒險</button>
+          <button class="btn btn-accent" id="go-open-sea" type="button">啟航探索</button>
         </div>
 
         <div class="card">
-          <strong>⭐ 模式 2：歡樂「？」道具競技場大亂鬥（3 分鐘吃雞）</strong>
-          <p class="muted">滿海「？」無敵彩虹星／追蹤導彈／縮圈風暴！可單機打 AI，也可填房號與朋友區域網連線！</p>
+          <strong>道具競技場大亂鬥</strong>
+          <p class="muted">問號道具箱、彩虹星衝撞與縮圈風暴；可單機打 AI 或區網對戰。</p>
           <input id="lan-room-input" class="input-field" placeholder="留空打離線 AI，或輸入房號如 AZURE-01" />
-          <button class="btn btn-primary" id="go-party-arena" type="button">⭐ 進入競技場大亂鬥</button>
+          <button class="btn btn-primary" id="go-party-arena" type="button">進入亂鬥</button>
         </div>
 
         <div class="card">
-          <strong>🚀 模式 3：現代艦隊制海權對決（3v3 A/B/C 佔點）</strong>
-          <p class="muted">結合現代海戰 VLS 垂發飛彈、CIWS 自動防空攔截、ECM 干擾與 A/B/C 三點制海權爭奪！</p>
-          <div class="muted">對決勝場：<strong>${profile.fleetWins}</strong> · 亂鬥吃雞：<strong>${profile.arenaWins}</strong></div>
-          <button class="btn btn-primary" id="go-fleet-clash" type="button">🚀 展開 3v3 艦隊對決</button>
+          <strong>3v3 艦隊制海對決</strong>
+          <p class="muted">爭奪 A/B/C 三大戰略海域，善用 VLS 飛彈與神盾攔截。</p>
+          <div class="muted">制海勝場：<strong>${profile.fleetWins}</strong> · 亂鬥勝場：<strong>${profile.arenaWins}</strong></div>
+          <button class="btn btn-primary" id="go-fleet-clash" type="button">展開對決</button>
         </div>
       </div>
     `;
@@ -222,7 +223,7 @@ function renderHub() {
     });
     $("#go-fleet-clash").addEventListener("click", () => startPlay("fleet_clash", { weather: profile.weather }));
   } else if (activeTab === "heroes") {
-    box.innerHTML = `<h3>🔥 選擇原創動漫主角（甲板 3D 關節現身 ＋ 全螢幕必殺特寫 ＋ 光學衝擊波）</h3><div class="grid" id="hero-grid"></div>`;
+    box.innerHTML = `<h3>選擇出戰船長（3D 甲板登場 ＋ 專屬必殺技）</h3><div class="grid" id="hero-grid"></div>`;
     for (const h of data.heroes) {
       const sel = h.id === profile.heroId;
       const c = document.createElement("div");
@@ -230,11 +231,10 @@ function renderHub() {
       c.innerHTML = `
         <img src="${h.cutInArt}" alt="${h.name}" class="hero-thumb" />
         <strong>${h.name} · ${h.title}</strong>
-        <div class="muted">專屬艦艇：<strong>${h.shipName}</strong></div>
-        <div style="font-size:12.5px; color:#fde047;">必殺特寫【${h.ultName}】</div>
+        <div class="muted">旗艦：<strong>${h.shipName}</strong></div>
+        <div style="font-size:12px; color:#f5d07a;">必殺【${h.ultName}】</div>
         <div class="muted">${h.ultDesc}</div>
-        <div class="muted">${h.passive}</div>
-        <button class="btn ${sel ? "" : "btn-accent"}" type="button" ${sel ? "disabled" : ""}>${sel ? "✓ 目前出戰" : "切換此主角"}</button>
+        <button class="btn btn-sm ${sel ? "" : "btn-accent"}" type="button" ${sel ? "disabled" : ""}>${sel ? "目前出戰" : "切換船長"}</button>
       `;
       c.querySelector("button").addEventListener("click", () => {
         profile.heroId = h.id;
@@ -247,10 +247,10 @@ function renderHub() {
     }
   } else if (activeTab === "upgrades") {
     box.innerHTML = `
-      <h3>⚓ 英雄船塢改裝與貿易貨艙</h3>
-      <p class="muted">貨艙貨物：🌶 香料 <strong>${profile.cargo.spice}</strong> · 🦪 珍珠 <strong>${profile.cargo.pearl}</strong> · ⚙ 晶鋼 <strong>${profile.cargo.steel}</strong>（開放海域靠近港口停靠低買高賣！）</p>
+      <h3>船塢改裝與貨艙</h3>
+      <p class="muted">貨艙：香料 <strong>${profile.cargo.spice}</strong> · 珍珠 <strong>${profile.cargo.pearl}</strong> · 晶鋼 <strong>${profile.cargo.steel}</strong></p>
       <div class="grid" id="up-grid"></div>
-      <div class="act-header" style="margin-top:16px;">👥 精英船員招募與編組（同時生效 1 名首席軍官加成）</div>
+      <div class="act-header" style="margin-top:14px;">船員招募與指派（隨行 1 名副官）</div>
       <div class="grid" id="crew-grid"></div>
     `;
     for (const u of data.upgrades) {
@@ -261,12 +261,12 @@ function renderHub() {
       c.innerHTML = `
         <div class="row"><strong>${u.name}</strong><span class="badge">Lv.${lvl}/${u.maxLevel}</span></div>
         <div class="muted">${u.desc}</div>
-        <button class="btn btn-sm ${cost ? "btn-accent" : ""}" type="button" ${!cost ? "disabled" : ""}>${cost ? `強化（🪙 ${cost}）` : "已滿階"}</button>
+        <button class="btn btn-sm ${cost ? "btn-accent" : ""}" type="button" ${!cost ? "disabled" : ""}>${cost ? `強化（${cost} 金幣）` : "已滿階"}</button>
       `;
       c.querySelector("button").addEventListener("click", () => {
         const res = profile.buyUpgrade(u.id);
         if (!res.ok) { toast(res.error); return; }
-        audio.itemBox(); save(); toast(`${u.name} 升至 Lv.${res.newLevel}！`); renderHub();
+        audio.itemBox(); save(); toast(`${u.name} 升至 Lv.${res.newLevel}`); renderHub();
       });
       $("#up-grid").appendChild(c);
     }
@@ -276,16 +276,16 @@ function renderHub() {
       const c = document.createElement("div");
       c.className = `card ${active ? "selected" : ""}`;
       c.innerHTML = `
-        <div class="row"><strong>${cr.icon} ${cr.name}</strong><span class="badge">${cr.role}</span></div>
+        <div class="row"><strong>${cr.name}</strong><span class="badge">${cr.role}</span></div>
         <div class="muted">${cr.desc}</div>
         <button class="btn btn-sm ${active ? "" : owned ? "btn-primary" : "btn-accent"}" type="button" ${active ? "disabled" : ""}>
-          ${active ? "✓ 目前隨行" : owned ? "指派隨行" : `招募（🪙 ${cr.cost}）`}
+          ${active ? "隨行中" : owned ? "指派隨行" : `招募（${cr.cost} 金幣）`}
         </button>
       `;
       c.querySelector("button").addEventListener("click", () => {
         const r = profile.recruitOrEquipCrew(cr.id);
         if (!r.ok) { toast(r.error); return; }
-        audio.itemBox(); save(); toast(`已指派 ${cr.icon} ${cr.name} 加入旗艦！`); renderHub();
+        audio.itemBox(); save(); toast(`已指派 ${cr.name}`); renderHub();
       });
       $("#crew-grid").appendChild(c);
     }
@@ -296,47 +296,48 @@ function startPlay(mode, opts) {
   const stats = profile.getEffectiveHeroStats();
   $("#hub-layer").classList.add("hidden");
   $("#play-layer").classList.remove("hidden");
-  $("#play-feed").innerHTML = "";
+  $("#alert-banner").classList.add("hidden");
+  $("#hud-hero-avatar").src = stats.hero.cutInArt;
+
   const titles = {
-    campaign: `🗺 ${opts.stage?.name || "主線戰役"}`,
-    open_sea: "🌊 開放海域冒險＆傳說 Boss",
-    party_arena: "⭐ 歡樂「？」道具大亂鬥",
-    fleet_clash: "🚀 現代艦隊 3v3 制海對決",
+    campaign: opts.stage?.name || "主線戰役",
+    open_sea: "開放海域",
+    party_arena: "道具大亂鬥",
+    fleet_clash: "3v3 艦隊對決",
   };
   $("#hud-mode-label").textContent = titles[mode] || mode;
-  $("#lbl-ult").textContent = stats.hero.ultName.slice(0, 6);
+  $("#lbl-ult").textContent = stats.hero.ultName.slice(0, 4);
   world.startMode({ mode, heroStats: stats, ...opts, playerName: stats.hero.name });
-  addFeed(`⚓ 出發！${stats.hero.name} 駕駛 ${stats.hero.shipName} 駛入蒼藍海域！`);
 }
 
 function updatePlayHud(snap) {
   if (!snap) return;
-  $("#hud-hp-text").textContent = `${snap.hp} / ${snap.maxHp}${snap.shield > 0 ? ` (+${snap.shield}盾)` : ""}`;
+  $("#hud-hp-text").textContent = `${snap.hp}/${snap.maxHp}${snap.shield > 0 ? ` +${snap.shield}` : ""}`;
   $("#hud-hp-bar").style.width = `${Math.max(0, Math.min(100, (snap.hp / snap.maxHp) * 100))}%`;
-  $("#hud-ult-text").textContent = `${snap.ult}%`;
+  $("#hud-ult-text").textContent = snap.ult >= 100 ? "OVERDRIVE READY" : `OVERDRIVE ${snap.ult}%`;
   $("#hud-ult-bar").style.width = `${snap.ult}%`;
-  $("#hud-speed").textContent = `${snap.speed} 節`;
-  $("#hud-enemies-left").textContent = `敵方 ${snap.enemiesLeft}`;
+  $("#hud-speed").textContent = `${snap.speed} KT`;
+  $("#hud-enemies-left").textContent = `敵艦 ${snap.enemiesLeft}`;
 
   const comboEl = $("#hud-combo");
   if (snap.combo >= 2) {
     comboEl.classList.remove("hidden");
-    comboEl.textContent = `🔥 ${snap.combo} HIT`;
+    comboEl.textContent = `${snap.combo} HIT`;
   } else comboEl.classList.add("hidden");
 
   if (snap.scores) {
     $("#hud-dom-score").classList.remove("hidden");
-    $("#hud-dom-score").textContent = `制海 ${snap.scores.ally}:${snap.scores.enemy}`;
+    $("#hud-dom-score").textContent = `${snap.scores.ally}:${snap.scores.enemy}`;
   } else $("#hud-dom-score").classList.add("hidden");
 
   if (snap.arenaTimer != null) {
     $("#hud-arena-time").classList.remove("hidden");
     const m = String(Math.floor(snap.arenaTimer / 60)).padStart(2, "0");
     const s = String(snap.arenaTimer % 60).padStart(2, "0");
-    $("#hud-arena-time").textContent = `⏱ ${m}:${s}`;
+    $("#hud-arena-time").textContent = `${m}:${s}`;
   } else $("#hud-arena-time").classList.add("hidden");
 
-  // Cinematic Boss Phase Bar
+  // Boss Phase Bar
   const bossWrap = $("#boss-bar-wrap");
   if (snap.boss) {
     bossWrap.classList.remove("hidden");
@@ -344,17 +345,18 @@ function updatePlayHud(snap) {
     $("#boss-bar-hp").textContent = `${snap.boss.hp} / ${snap.boss.maxHp}`;
     $("#boss-bar-fill").style.width = `${Math.max(0, Math.min(100, (snap.boss.hp / snap.boss.maxHp) * 100))}%`;
     const ph = $("#boss-bar-phase");
-    ph.textContent = snap.boss.enraged ? "🔥 PHASE 2 狂暴" : "PHASE 1";
+    ph.textContent = snap.boss.enraged ? "PHASE 2 狂暴" : "PHASE 1";
     ph.classList.toggle("enraged", !!snap.boss.enraged);
   } else {
     bossWrap.classList.add("hidden");
   }
 
+  // Target Lock & 3D Direction Arrow
   const ind = $("#enemy-indicator");
   if (snap.target) {
-    $("#hud-target-name").textContent = snap.target.name;
+    $("#hud-target-name").textContent = snap.target.name.replace(/^.*?・/, "");
     $("#hud-target-bar").style.width = `${Math.max(0, Math.min(100, (snap.target.hp / snap.target.maxHp) * 100))}%`;
-    $("#hud-target-dist").textContent = `耐久 ${snap.target.hp}/${snap.target.maxHp} · ${snap.target.dist}m`;
+    $("#hud-target-dist").textContent = `${snap.target.dist}m`;
     if (snap.target.screen && ind) {
       const s = snap.target.screen;
       ind.classList.remove("hidden");
@@ -365,21 +367,73 @@ function updatePlayHud(snap) {
         ? (Math.abs(Math.cos(s.angle)) > Math.abs(Math.sin(s.angle))
             ? (Math.cos(s.angle) > 0 ? "▶" : "◀")
             : (Math.sin(s.angle) > 0 ? "▼" : "▲"))
-        : "🎯";
+        : "◎";
       ind.textContent = `${arrow} ${snap.target.dist}m`;
     }
   } else {
-    $("#hud-target-name").textContent = "自由航行中";
-    $("#hud-target-dist").textContent = "探索港口與道具箱";
+    $("#hud-target-name").textContent = "自由航行";
+    $("#hud-target-dist").textContent = "--";
     if (ind) ind.classList.add("hidden");
   }
 
-  $("#cd-cannon").textContent = snap.cd.cannon > 0.05 ? `${snap.cd.cannon.toFixed(1)}s` : "就緒";
-  $("#cd-vls").textContent = snap.cd.vls > 0.05 ? `${snap.cd.vls.toFixed(1)}s` : "就緒";
-  $("#cd-dash").textContent = snap.cd.dash > 0.05 ? `${snap.cd.dash.toFixed(1)}s` : "就緒";
+  // Action Button Cooldowns & Circular Ultimate Progress Ring
+  $("#cd-cannon").textContent = snap.cd.cannon > 0.08 ? `${snap.cd.cannon.toFixed(1)}s` : "";
+  $("#cd-vls").textContent = snap.cd.vls > 0.08 ? `${snap.cd.vls.toFixed(1)}s` : "";
+  $("#cd-dash").textContent = snap.cd.dash > 0.08 ? `${snap.cd.dash.toFixed(1)}s` : "";
+
+  const deg = Math.round((snap.ult / 100) * 360);
+  const ring = $("#ult-ring-progress");
+  if (ring) ring.style.background = `conic-gradient(#f5d07a 0deg, #f5d07a ${deg}deg, rgba(255,255,255,0.16) ${deg}deg)`;
   const ultBtn = $("#btn-ult");
-  if (snap.ult >= 100) { ultBtn.classList.add("ready"); $("#cd-ult").textContent = "🔥 立刻施放!"; }
+  if (snap.ult >= 100) { ultBtn.classList.add("ready"); $("#cd-ult").textContent = "施放"; }
   else { ultBtn.classList.remove("ready"); $("#cd-ult").textContent = `${snap.ult}%`; }
+}
+
+// Smooth Virtual Analog Joystick (Supports Touch + Mouse Drag simultaneously!)
+function setupVirtualJoystick() {
+  const base = $("#virtual-joystick");
+  const knob = $("#joystick-knob");
+  if (!base || !knob) return;
+  let activeId = null;
+  const maxR = 42;
+
+  const updateFromPoint = (clientX, clientY) => {
+    const rect = base.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    // Horizontal = proportional rudder steering; Vertical = proportional throttle (-0.5 reverse to 1.0 full ahead)
+    world.touchSteer = -(dx / maxR);
+    const forward = -(dy / maxR);
+    world.touchThrottle = Math.max(-0.5, Math.min(1.0, 0.45 + forward * 0.65));
+  };
+
+  const resetStick = () => {
+    activeId = null;
+    knob.style.transform = "translate(-50%, -50%)";
+    world.touchSteer = 0;
+    world.touchThrottle = null; // keep cruise speed when thumb lifted!
+  };
+
+  base.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    activeId = e.pointerId;
+    base.setPointerCapture?.(e.pointerId);
+    updateFromPoint(e.clientX, e.clientY);
+  });
+  base.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== activeId) return;
+    updateFromPoint(e.clientX, e.clientY);
+  });
+  base.addEventListener("pointerup", (e) => { if (e.pointerId === activeId) resetStick(); });
+  base.addEventListener("pointercancel", (e) => { if (e.pointerId === activeId) resetStick(); });
 }
 
 function toggleSettingsModal() {
@@ -396,29 +450,29 @@ function toggleSettingsModal() {
   modal.classList.remove("hidden");
   modal.innerHTML = `
     <div class="modal-box">
-      <div class="row"><h3>⚙️ 商業版遊戲設定與暫停選單</h3><button class="btn btn-sm btn-primary" id="set-close">繼續遊戲 (Esc)</button></div>
+      <div class="row"><h3>遊戲設定</h3><button class="btn btn-sm btn-accent" id="set-close">繼續</button></div>
       <div class="card">
-        <div class="slider-row"><span>主音量 Master</span><input type="range" id="vol-master" min="0" max="1" step="0.05" value="${audio.master}" /></div>
-        <div class="slider-row"><span>音樂與海浪 BGM</span><input type="range" id="vol-bgm" min="0" max="1" step="0.05" value="${audio.bgm}" /></div>
-        <div class="slider-row"><span>戰鬥音效 SFX</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05" value="${audio.sfx}" /></div>
+        <div class="slider-row"><span>主音量</span><input type="range" id="vol-master" min="0" max="1" step="0.05" value="${audio.master}" /></div>
+        <div class="slider-row"><span>配樂與海浪</span><input type="range" id="vol-bgm" min="0" max="1" step="0.05" value="${audio.bgm}" /></div>
+        <div class="slider-row"><span>戰鬥音效</span><input type="range" id="vol-sfx" min="0" max="1" step="0.05" value="${audio.sfx}" /></div>
       </div>
       <div class="card">
         <div class="row">
-          <span>動態天氣（即時生效）</span>
+          <span>動態天氣</span>
           <div style="display:flex; gap:6px;">
-            <button class="btn btn-sm ${profile.weather === "clear" ? "btn-accent" : ""}" data-w="clear">☀️ 晴空</button>
-            <button class="btn btn-sm ${profile.weather === "sunset" ? "btn-accent" : ""}" data-w="sunset">🌇 落日</button>
-            <button class="btn btn-sm ${profile.weather === "storm" ? "btn-accent" : ""}" data-w="storm">⛈ 暴風雨</button>
+            <button class="btn btn-sm ${profile.weather === "clear" ? "btn-accent" : ""}" data-w="clear">晴空</button>
+            <button class="btn btn-sm ${profile.weather === "sunset" ? "btn-accent" : ""}" data-w="sunset">落日</button>
+            <button class="btn btn-sm ${profile.weather === "storm" ? "btn-accent" : ""}" data-w="storm">暴風雨</button>
           </div>
         </div>
         <div class="row" style="margin-top:6px;">
-          <span>降低強烈閃光 / 衝擊幀（Reduced Motion）</span>
+          <span>降低強烈閃光 (Reduced Motion)</span>
           <button class="btn btn-sm ${profile.reducedMotion ? "btn-accent" : ""}" id="btn-rm">${profile.reducedMotion ? "已開啟" : "已關閉"}</button>
         </div>
       </div>
-      <div class="muted">效能診斷：Draw Calls <strong>${diag.drawCalls}</strong> · 三角面 <strong>${diag.triangles}</strong> · 材質球 <strong>${diag.textures}</strong></div>
+      <div class="muted">Draw Calls ${diag.drawCalls} · Triangles ${diag.triangles}</div>
       <div class="row">
-        ${world.mode !== "showcase" ? `<button class="btn btn-danger" id="set-return-hub">撤退返回母港</button>` : `<span></span>`}
+        ${world.mode !== "showcase" ? `<button class="btn btn-danger" id="set-return-hub">返回母港</button>` : `<span></span>`}
         <button class="btn btn-sm btn-danger" id="set-reset-save">重置存檔</button>
       </div>
     </div>
@@ -447,7 +501,7 @@ function toggleSettingsModal() {
     localStorage.removeItem(SAVE_KEY);
     localStorage.removeItem(SAVE_KEY + ".bak");
     profile = new HorizonProfile(data);
-    toast("已重置本機存檔！");
+    toast("已重置本機存檔");
     settingsOpen = false;
     modal.classList.add("hidden");
     returnHub();
@@ -459,8 +513,8 @@ function openPortTradeModal(port) {
   modal.classList.remove("hidden");
   modal.innerHTML = `
     <div class="modal-box">
-      <div class="row"><h3>🏝 ${port.name} — 港口貿易交易所（金幣 🪙 ${profile.gold}）</h3><button class="btn btn-sm" id="close-trade">繼續航行</button></div>
-      <p class="muted">在不同島嶼之間低買高賣賺取大量金幣升級艦隊！停靠時免費修復 25% 船體耐久。</p>
+      <div class="row"><h3>${port.name} — 港口交易所（金幣 ${profile.gold}）</h3><button class="btn btn-sm btn-accent" id="close-trade">繼續航行</button></div>
+      <p class="muted">各港物價不同，低買高賣可快速累積改裝資金；停靠時自動修復 25% 船體耐久。</p>
       <div id="trade-rows" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
   `;
@@ -472,10 +526,10 @@ function openPortTradeModal(port) {
     row.className = "card";
     row.innerHTML = `
       <div class="row">
-        <strong>${g.icon} ${g.name}（持有 ${qty}）</strong>
+        <strong>${g.name}（持有 ${qty}）</strong>
         <div style="display:flex; gap:6px;">
-          <button class="btn btn-sm btn-primary" data-buy>買入 🪙${port.buy[g.id]}</button>
-          <button class="btn btn-sm btn-accent" data-sell ${qty <= 0 ? "disabled" : ""}>賣出 🪙${port.sell[g.id]}</button>
+          <button class="btn btn-sm btn-primary" data-buy>買入 ${port.buy[g.id]}</button>
+          <button class="btn btn-sm btn-accent" data-sell ${qty <= 0 ? "disabled" : ""}>賣出 ${port.sell[g.id]}</button>
         </div>
       </div>
     `;
@@ -492,13 +546,14 @@ function openPortTradeModal(port) {
 }
 
 function handleMatchEnd({ victory, reason, stats, stage = null, hpRatio = 0 }) {
+  world.autoFireHeld = false;
   const goldMult = profile.getEffectiveHeroStats().goldMult;
   let stageGold = 0, stageGems = 0, starNote = "";
   if (victory && stage) {
     const { stars, isFirstClear } = profile.recordStageClear(stage.id, hpRatio);
     stageGold = isFirstClear ? stage.rewardGold : Math.round(stage.rewardGold * 0.45);
     stageGems = isFirstClear ? stage.rewardGems : Math.round(stage.rewardGems * 0.35);
-    starNote = `<div style="font-size:20px; color:#fde047; margin-top:4px;">戰役評級：${"★".repeat(stars)}${"☆".repeat(3 - stars)} ${isFirstClear ? "（首次通關雙倍加成！）" : ""}</div>`;
+    starNote = `<div style="font-size:20px; color:#f5d07a;">戰役評級：${"★".repeat(stars)}${"☆".repeat(3 - stars)} ${isFirstClear ? "（首次通關獎勵）" : ""}</div>`;
   }
   const goldGain = Math.round(((victory ? 360 : 140) + stageGold + stats.goldCollected) * goldMult);
   const gemGain = (victory ? 14 : 5) + stageGems;
@@ -515,24 +570,28 @@ function handleMatchEnd({ victory, reason, stats, stage = null, hpRatio = 0 }) {
   modal.classList.remove("hidden");
   modal.innerHTML = `
     <div class="modal-box">
-      <h2>${victory ? "🏆 航行凱旋！" : "⚓ 艦隊返港整補"}</h2>
-      <p class="muted" style="font-size:15px;">${reason}</p>
+      <h2>${victory ? "航行凱旋" : "返港整補"}</h2>
+      <p class="muted" style="font-size:14px;">${reason}</p>
       ${starNote}
       <div class="card">
-        <div>擊破目標：<strong>${stats.kills}</strong> · 累計輸出：<strong>${stats.damage}</strong> · 最高連擊：<strong>${stats.maxCombo || 0} HIT</strong></div>
-        <div style="color:#fde047; margin-top:4px;">獲得獎勵：<strong>🪙 +${goldGain} 金幣</strong> · <strong style="color:#67e8f9;">💎 +${gemGain} 蒼藍晶</strong></div>
+        <div>擊破：<strong>${stats.kills}</strong> · 總輸出：<strong>${stats.damage}</strong> · 最高連擊：<strong>${stats.maxCombo || 0} HIT</strong></div>
+        <div style="color:#f5d07a; margin-top:4px;">獎勵：<strong>+${goldGain} 金幣</strong> · <strong style="color:#7dd3fc;">+${gemGain} 蒼藍晶</strong></div>
       </div>
-      <button class="btn btn-accent" id="btn-back-hub" type="button">返回母港整備</button>
+      <button class="btn btn-accent" id="btn-back-hub" type="button">返回母港</button>
     </div>
   `;
   $("#btn-back-hub").addEventListener("click", () => { modal.classList.add("hidden"); returnHub(); });
 }
 
 function returnHub() {
+  world.autoFireHeld = false;
+  world.touchSteer = 0;
+  world.touchThrottle = null;
   $("#play-layer").classList.add("hidden");
   $("#port-dock-prompt").classList.add("hidden");
   $("#boss-bar-wrap").classList.add("hidden");
   $("#enemy-indicator")?.classList.add("hidden");
+  $("#alert-banner")?.classList.add("hidden");
   $("#hub-layer").classList.remove("hidden");
   world.setPaused(false);
   world.setWeather(profile.weather);
@@ -546,9 +605,9 @@ function spawnDamagePopup({ x, y, dmg, isBig }) {
   el.className = `dmg-float ${isBig ? "big" : ""}`;
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
-  el.textContent = isBig ? `💥 -${dmg}!` : `-${dmg}`;
+  el.textContent = isBig ? `-${dmg}!` : `-${dmg}`;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 850);
+  setTimeout(() => el.remove(), 820);
 }
 
 async function boot() {
@@ -561,7 +620,7 @@ async function boot() {
     radarCanvas: $("#radar-canvas"),
     data, audio,
     onHud: updatePlayHud,
-    onFeed: addFeed,
+    onFeed: showBriefAlert,
     onUltimateCutIn: triggerCutInBanner,
     onMatchEnd: handleMatchEnd,
     onDamagePopup: spawnDamagePopup,
@@ -569,7 +628,7 @@ async function boot() {
     onNearPort: (p) => {
       nearPort = p;
       $("#port-dock-prompt").classList.toggle("hidden", !p);
-      if (p) $("#btn-open-port-trade").textContent = `🏝 靠近【${p.name}】！點擊停靠貿易與回血`;
+      if (p) $("#btn-open-port-trade").textContent = `停靠【${p.name}】貿易與維修`;
     },
   });
 
@@ -601,7 +660,7 @@ async function boot() {
   $("#btn-play-pause").addEventListener("click", toggleSettingsModal);
   $("#btn-mute").addEventListener("click", () => {
     audio.setVolumes({ muted: !audio.muted });
-    $("#btn-mute").textContent = audio.muted ? "🔇" : "🔊";
+    $("#btn-mute").textContent = audio.muted ? "靜音" : "音訊";
   });
   document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => { activeTab = b.dataset.tab; renderHub(); }));
 
@@ -609,20 +668,27 @@ async function boot() {
   $("#btn-play-cam")?.addEventListener("click", () => world.toggleTacticalCam());
   $("#btn-open-port-trade").addEventListener("click", () => { if (nearPort) openPortTradeModal(nearPort); });
   $("#hud-target-box").addEventListener("click", () => world.cycleTarget());
-  $("#btn-cannon").addEventListener("click", () => world.fireCannon());
-  $("#btn-vls").addEventListener("click", () => world.fireMissiles());
-  $("#btn-dash").addEventListener("click", () => world.triggerDashOrEcm());
-  $("#btn-ult").addEventListener("click", () => world.triggerUltimate());
-  $("#btn-faster").addEventListener("click", () => world.adjustThrottle(0.5));
-  $("#btn-slower").addEventListener("click", () => world.adjustThrottle(-0.5));
-  const hold = (sel, v) => {
-    $(sel).addEventListener("pointerdown", () => { world.touchSteer = v; });
-    $(sel).addEventListener("pointerup", () => { world.touchSteer = 0; });
-    $(sel).addEventListener("pointerleave", () => { world.touchSteer = 0; });
-  };
-  hold("#btn-left", 1); hold("#btn-right", -1);
 
-  // iOS Safari WebAudio first-gesture unlock + Offline PWA Service Worker registration
+  // Hold-to-Auto-Fire Primary Cannon Button (Instant, tactile mobile action feel!)
+  const fireBtn = $("#btn-cannon");
+  fireBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    fireBtn.classList.add("pressed");
+    world.autoFireHeld = true;
+    world.fireCannon();
+  });
+  const releaseFire = () => { fireBtn.classList.remove("pressed"); world.autoFireHeld = false; };
+  fireBtn.addEventListener("pointerup", releaseFire);
+  fireBtn.addEventListener("pointerleave", releaseFire);
+  fireBtn.addEventListener("pointercancel", releaseFire);
+
+  $("#btn-vls").addEventListener("pointerdown", (e) => { e.preventDefault(); world.fireMissiles(); });
+  $("#btn-dash").addEventListener("pointerdown", (e) => { e.preventDefault(); world.triggerDashOrEcm(); });
+  $("#btn-ult").addEventListener("pointerdown", (e) => { e.preventDefault(); world.triggerUltimate(); });
+
+  setupVirtualJoystick();
+
+  // iOS Safari WebAudio first-gesture unlock + Offline PWA Service Worker
   const unlockAudio = () => { audio._ensure(); window.removeEventListener("touchstart", unlockAudio); window.removeEventListener("pointerdown", unlockAudio); };
   window.addEventListener("touchstart", unlockAudio, { passive: true });
   window.addEventListener("pointerdown", unlockAudio, { passive: true });

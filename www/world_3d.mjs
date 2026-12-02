@@ -60,6 +60,8 @@ export class GrandHorizon3D {
     this._lookTarget = new THREE.Vector3();
     this.keys = new Set();
     this.touchSteer = 0;
+    this.touchThrottle = null;
+    this.autoFireHeld = false;
     this.combo = 0;
     this.comboTimer = 0;
     this._wakeAccum = 0;
@@ -179,7 +181,6 @@ export class GrandHorizon3D {
 
   toggleTacticalCam() {
     this.tacticalCam = !this.tacticalCam;
-    this.onFeed?.(this.tacticalCam ? "🔭 切換為【高空戰術廣角視角】" : "🎥 切換為【寬廣追蹤主視角】");
     return this.tacticalCam;
   }
 
@@ -262,7 +263,6 @@ export class GrandHorizon3D {
     this.scene.environmentIntensity = isReal ? 0.62 : 0.45;
     for (const s of this.ships) s.rig.setStyleMode?.(isReal);
     if (this.showcaseRig) this.showcaseRig.setStyleMode?.(isReal);
-    this.onFeed?.(isReal ? "🎬 切換視覺風格：【現代寫實海戰 Realistic】" : "✨ 切換視覺風格：【動漫賽璐璐 Anime Cel-Shaded】");
   }
 
   toggleVisualStyle() {
@@ -627,11 +627,9 @@ export class GrandHorizon3D {
     this.player.shield = Math.min(800, this.player.shield + 180);
     this.audio.boostRing();
     this.vfxSys.triggerExplosion(this.player.x, 3, this.player.z, { scale: 1.1, color: 0x38bdf8, shockwave: true });
-    let deflected = 0;
     for (const p of this.projectiles) {
-      if (p.kind === "vls" && p.targetId === this.player.id) { p.targetId = null; p.vx += 45; deflected++; }
+      if (p.kind === "vls" && p.targetId === this.player.id) { p.targetId = null; p.vx += 45; }
     }
-    this.onFeed?.(`💨 渦輪閃避＋ECM 干擾護盾！${deflected ? `偏轉 ${deflected} 枚飛彈！` : ""}`);
   }
 
   triggerUltimate() {
@@ -784,9 +782,11 @@ export class GrandHorizon3D {
       if (ownerId === "player") {
         this.matchStats.kills += 1;
         this.matchStats.goldCollected += target.isBoss ? (target.bossDef?.rewardGold || 950) : 140;
-        if (target.isBoss) this.matchStats.bossesSlain.push(target.id);
+        if (target.isBoss) {
+          this.matchStats.bossesSlain.push(target.id);
+          this.onFeed?.(`擊破傳說巨獸：${target.name}`);
+        }
       }
-      this.onFeed?.(`💥 擊破：${target.name}！`);
       if (target.id === this.lockedId) this.cycleTarget();
     }
   }
@@ -796,7 +796,7 @@ export class GrandHorizon3D {
     const item = pool[Math.floor(Math.random() * pool.length)];
     if (ship.isPlayer) {
       this.audio.itemBox();
-      this.onFeed?.(`🎁 獲得「？」神秘道具：${item.icon} ${item.name} — ${item.desc}`);
+      this.onFeed?.(`${item.name}：${item.desc}`);
       if (ship.heroDef.id === "marco_star") {
         ship.hp = Math.min(ship.maxHp, ship.hp + Math.round(ship.maxHp * 0.12));
         this.matchStats.goldCollected += 80;
@@ -886,10 +886,10 @@ export class GrandHorizon3D {
         this.showcaseRig.root.rotation.z = Math.sin(this.elapsed * 1.3) * 0.04;
         if (this.showcaseRig.radarPivot) this.showcaseRig.radarPivot.rotation.y += dt * 2.2;
         if (this.showcaseRig.captainGroup) {
-          this.showcaseRig.captainGroup.position.y = 2.68 + Math.sin(this.elapsed * 3.5) * 0.10;
+          this.showcaseRig.captainGroup.position.y = 5.82 + Math.sin(this.elapsed * 3.5) * 0.14;
         }
         if (this.showcaseRig.capePivot) {
-          this.showcaseRig.capePivot.rotation.x = 0.25 + Math.sin(this.elapsed * 5.2) * 0.14;
+          this.showcaseRig.capePivot.rotation.x = 0.34 + Math.sin(this.elapsed * 5.2) * 0.16;
         }
       }
       const ang = this.elapsed * 0.24 + this.camYaw;
@@ -940,7 +940,6 @@ export class GrandHorizon3D {
         this.player.buffs.turbo = Math.max(this.player.buffs.turbo, 4.0);
         this.audio.boostRing();
         this.vfxSys.triggerExplosion(r.x, 4, r.z, { scale: 1.2, color: 0x22d3ee, shockwave: true });
-        this.onFeed?.("🌊 穿越加速海流環！進入高速衝刺 4 秒！");
       }
     }
 
@@ -964,11 +963,14 @@ export class GrandHorizon3D {
       const turboMult = (s.buffs.star > 0 ? 1.85 : s.buffs.turbo > 0 ? 1.55 : 1.0) * stunMult;
 
       if (s.isPlayer) {
+        if (this.autoFireHeld && s.cd.cannon <= 0) this.fireCannon();
         let steer = this.touchSteer;
         if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) steer += 1;
         if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) steer -= 1;
+        steer = Math.max(-1, Math.min(1, steer));
+        if (this.touchThrottle !== null) s.throttle = this.touchThrottle;
         const targetSpd = s.throttle * s.stats.speed * turboMult;
-        s.speed += (targetSpd - s.speed) * Math.min(1, dt * 3.0);
+        s.speed += (targetSpd - s.speed) * Math.min(1, dt * 3.2);
         s.heading += steer * s.stats.turnRate * dt;
 
         for (const isl of this.islands) {
@@ -1005,7 +1007,6 @@ export class GrandHorizon3D {
             if (s.isPlayer) {
               this.audio.crash();
               this.camShake = Math.max(this.camShake, 0.9);
-              this.onFeed?.("🪨 艦體擦撞礁岸！已自動減速彈開！");
             }
           }
           if (!s.isPlayer) s.heading += 1.8 * dt;
@@ -1044,7 +1045,13 @@ export class GrandHorizon3D {
           s.rig.wakeRing.scale.set(1, 1, wakeScale);
         }
         if (s.rig.radarPivot) s.rig.radarPivot.rotation.y += dt * 2.5;
-        if (s.rig.capePivot) s.rig.capePivot.rotation.x = 0.22 + Math.sin(this.elapsed * 6.0) * 0.14;
+        if (s.rig.capePivot) s.rig.capePivot.rotation.x = 0.30 + Math.sin(this.elapsed * 6.0) * 0.16;
+        if (s.rig.captainGroup) {
+          s.rig.captainGroup.position.y = 5.82 + Math.sin(this.elapsed * 3.8 + s.x * 0.1) * 0.10 + s.recoil * 0.45;
+        }
+        if (s.rig.rightArmPivot) {
+          s.rig.rightArmPivot.rotation.x = -s.recoil * 1.05;
+        }
         if (s.rig.barrels) {
           for (const b of s.rig.barrels) b.position.z = 1.2 - s.recoil * 0.65;
         }
@@ -1108,7 +1115,7 @@ export class GrandHorizon3D {
             if (Math.random() < (tgt.stats.ciwsChance || 0.4)) {
               this.worldGroup.remove(p.mesh);
               this.vfxSys.triggerExplosion(p.x, p.y, p.z, { scale: 0.75, color: 0x22d3ee });
-              if (tgt.isPlayer) { this.audio.ciws(); this.onFeed?.("🛡 CIWS 防空系統成功攔截來襲飛彈！"); }
+              if (tgt.isPlayer) this.audio.ciws();
               this.projectiles.splice(i, 1);
               continue;
             }
@@ -1255,11 +1262,6 @@ export class GrandHorizon3D {
             const dmgToA = b.buffs.star > 0 ? 320 : Math.round(55 + Math.abs(b.speed) * 2.6 + (b.isBoss ? 90 : 0));
             this._hitShip(b, dmgToB, 0.25, a.id);
             this._hitShip(a, dmgToA, 0.25, b.id);
-            if (a.isPlayer) {
-              this.onFeed?.(a.buffs.star > 0 ? `⭐ 無敵彩虹星猛烈撞飛 ${b.name}！` : `💥 艦艏衝撞【${b.name}】！雙方劇烈震盪彈開！`);
-            } else if (b.isPlayer) {
-              this.onFeed?.(`💥 遭到【${a.name}】近身衝撞！船體劇烈晃動！`);
-            }
           }
         }
       }
