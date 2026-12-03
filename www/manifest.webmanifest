@@ -1,0 +1,13 @@
+{
+  "name": "孤島絕殺：全境吃雞",
+  "short_name": "孤島絕殺",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0d1524",
+  "theme_color": "#0d1524",
+  "icons": [
+    { "src": "./art/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./art/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="孤島絕殺" />
+  <meta name="theme-color" content="#0d1524" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="art/apple-touch-icon.png" />
+  <title>孤島絕殺：全境吃雞 — Apex Island Royale</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="battle-canvas"></canvas>
+
+  <!-- Damage Vignette & Sniper 4x Scope Overlay -->
+  <div id="damage-vignette" class="damage-vignette"></div>
+  <div id="sniper-scope" class="sniper-scope hidden">
+    <div class="scope-ring">
+      <div class="scope-h"></div>
+      <div class="scope-v"></div>
+      <div class="scope-dot"></div>
+    </div>
+  </div>
+
+  <!-- Scenario Selector Lobby -->
+  <div id="lobby-layer" class="lobby-layer">
+    <header class="lobby-topbar">
+      <div class="brand">
+        <div class="brand-badge">ROYALE</div>
+        <div>
+          <div class="brand-title">孤島絕殺：全境吃雞</div>
+          <div class="brand-sub">APEX ISLAND · TPS / FPS / TOP BATTLE ROYALE</div>
+        </div>
+      </div>
+      <div class="profile-pills">
+        <span class="pill" id="pill-rank">LV.1 空降新兵</span>
+        <span class="pill gold" id="pill-credits">500 戰幣</span>
+        <span class="pill green" id="pill-wins">吃雞 0 勝</span>
+      </div>
+    </header>
+
+    <div class="lobby-body">
+      <section class="scenario-card">
+        <div class="sec-group">
+          <div class="sec-label">① 射擊視角（局內隨時可切）</div>
+          <div class="option-grid cols-3" id="camera-options"></div>
+        </div>
+        <div class="sec-group">
+          <div class="sec-label">② 戰場風格情境</div>
+          <div class="option-grid cols-3" id="map-options"></div>
+        </div>
+        <div class="sec-group">
+          <div class="sec-label">③ 戰場人數與節奏</div>
+          <div class="option-grid cols-3" id="scale-options"></div>
+        </div>
+        <div class="sec-group">
+          <div class="sec-label">④ 特勤外觀塗裝</div>
+          <div class="skin-row" id="skin-options"></div>
+        </div>
+        <div class="lobby-footer">
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-autofire" checked />
+            <span>手機自動開火輔助</span>
+          </label>
+          <button id="btn-deploy" class="btn-deploy">空降開戰 DEPLOY</button>
+        </div>
+        <div class="pc-hint">PC：點擊畫面鎖定滑鼠瞄準 · WASD 移動 · 左鍵開火 · 右鍵開鏡 · V 切視角 · E 上車/拾取 · M 地圖</div>
+      </section>
+    </div>
+  </div>
+
+  <!-- In-Match Tactical HUD -->
+  <div id="hud-layer" class="hud-layer hidden">
+    <!-- Top Left: Minimap + Storm Timer -->
+    <div class="hud-tl">
+      <div class="minimap-wrap" id="btn-open-map" title="點此展開全島戰術地圖 (M)">
+        <canvas id="minimap-canvas" width="160" height="160"></canvas>
+        <div class="map-tag">地圖 M</div>
+      </div>
+      <div class="storm-pill" id="hud-storm">安全區 0:28</div>
+    </div>
+
+    <!-- Top Center: Single Unobtrusive Tactical Event Pill -->
+    <div id="hud-notice" class="hud-notice hidden"></div>
+
+    <!-- Top Right: Alive / Kills + Live Camera Toggle + Audio / Exit -->
+    <div class="hud-tr">
+      <div class="stat-box">
+        <div class="stat-val" id="hud-alive">40</div>
+        <div class="stat-lbl">存活</div>
+      </div>
+      <div class="stat-box kills">
+        <div class="stat-val" id="hud-kills">0</div>
+        <div class="stat-lbl">淘汰</div>
+      </div>
+      <button id="btn-cam-cycle" class="hud-chip cam">TPS</button>
+      <button id="btn-mute" class="hud-chip">音</button>
+      <button id="btn-quit" class="hud-chip danger">退</button>
+    </div>
+
+    <!-- Center Crosshair & Hit Marker -->
+    <div id="crosshair" class="crosshair">
+      <div class="ch-line top"></div>
+      <div class="ch-line bot"></div>
+      <div class="ch-line lft"></div>
+      <div class="ch-line rgt"></div>
+      <div class="ch-dot"></div>
+      <div id="hit-marker" class="hit-marker hidden"></div>
+    </div>
+
+    <!-- Contextual Interact / Jump / Vehicle / Loot Button -->
+    <button id="btn-interact" class="btn-interact hidden">按此跳傘 JUMP</button>
+
+    <!-- Bottom Center: Vitals + 2 Weapon Slots -->
+    <div class="hud-bottom">
+      <div class="vitals-wrap">
+        <div class="bar-row">
+          <span class="armor-badge" id="hud-armor">甲1</span>
+          <div class="bar shield-bar"><div id="bar-shield" class="bar-fill"></div></div>
+          <span class="bar-num" id="num-shield">25</span>
+        </div>
+        <div class="bar-row">
+          <span class="hp-badge">HP</span>
+          <div class="bar hp-bar"><div id="bar-hp" class="bar-fill"></div></div>
+          <span class="bar-num" id="num-hp">100</span>
+        </div>
+      </div>
+      <div class="weapon-slots">
+        <button class="w-slot active" id="slot-0">
+          <div class="w-name" id="slot0-name">MP9</div>
+          <div class="w-ammo" id="slot0-ammo">36 / 72</div>
+        </button>
+        <button class="w-slot" id="slot-1">
+          <div class="w-name" id="slot1-name">空欄位</div>
+          <div class="w-ammo" id="slot1-ammo">--</div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Touch Controls (Left Virtual Stick + Right Look Area + Big Action Buttons) -->
+    <div id="touch-look-zone" class="touch-look-zone"></div>
+    <div id="move-stick-zone" class="move-stick-zone">
+      <div class="stick-base">
+        <div id="stick-knob" class="stick-knob"></div>
+      </div>
+    </div>
+
+    <div class="touch-actions">
+      <div class="action-subrow">
+        <button id="tbtn-heal" class="tbtn sm">補血 <span id="cnt-heal">2</span></button>
+        <button id="tbtn-nade" class="tbtn sm">手雷 <span id="cnt-nade">2</span></button>
+        <button id="tbtn-reload" class="tbtn sm">換彈</button>
+      </div>
+      <div class="action-mainrow">
+        <button id="tbtn-ads" class="tbtn md">開鏡</button>
+        <button id="tbtn-jump" class="tbtn md">跳躍</button>
+        <button id="tbtn-fire" class="tbtn fire">開火</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Tactical Map Modal -->
+  <div id="fullmap-modal" class="modal hidden">
+    <div class="fullmap-card">
+      <div class="fullmap-head">
+        <span>全島戰術地圖（藍圈：目前毒圈 · 白虛線：下個安全區 · 紅方塊：空投箱）</span>
+        <button id="btn-close-map" class="hud-chip danger">關閉</button>
+      </div>
+      <canvas id="fullmap-canvas" width="520" height="520"></canvas>
+    </div>
+  </div>
+
+  <!-- Match Summary Modal (Winner Winner Chicken Dinner / Rank) -->
+  <div id="result-modal" class="modal hidden">
+    <div class="result-card">
+      <div id="res-banner" class="res-banner">大吉大利，今晚吃雞！</div>
+      <div id="res-rank" class="res-rank">#1 / 40</div>
+      <div class="res-stats">
+        <div><span id="res-kills">0</span><small>淘汰人數</small></div>
+        <div><span id="res-dmg">0</span><small>造成傷害</small></div>
+        <div><span id="res-credits">+350</span><small>獲得戰幣</small></div>
+      </div>
+      <div id="res-cause" class="res-cause"></div>
+      <div class="res-actions">
+        <button id="btn-again" class="btn-deploy">再來一局</button>
+        <button id="btn-back-lobby" class="btn-secondary">返回大廳切換情境</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

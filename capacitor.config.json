@@ -1,0 +1,14 @@
+{
+  "appId": "com.apexisland.royale",
+  "appName": "孤島絕殺",
+  "webDir": "www",
+  "server": {
+    "iosScheme": "capacitor"
+  },
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "scrollEnabled": false,
+    "backgroundColor": "#0d1524"
+  }
+}
