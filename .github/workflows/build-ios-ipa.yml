@@ -3,7 +3,7 @@ name: Build Apex Touge iOS Unsigned IPA (No Mac Required)
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, apex-touge ]
 
 jobs:
   build-ios-ipa:
