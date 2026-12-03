@@ -1,0 +1,50 @@
+name: Build Apex Touge iOS Unsigned IPA (No Mac Required)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Capacitor dependencies, CocoaPods & sync iOS project
+        run: |
+          npm install
+          npx cap sync ios
+          cd ios/App && pod install
+
+      - name: Build unsigned iPhone .app with Xcode
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package ApexTouge_1.0.0_iOS_Unsigned.ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/App.app
+          zip -qry ApexTouge_1.0.0_iOS_Unsigned.ipa Payload
+          ls -lh ApexTouge_1.0.0_iOS_Unsigned.ipa
+
+      - name: Upload .ipa artifact for Sideloadly / AltStore
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApexTouge-iOS-Unsigned-IPA
+          path: ApexTouge_1.0.0_iOS_Unsigned.ipa

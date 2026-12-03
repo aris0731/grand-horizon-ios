@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="霓虹山道" />
+  <meta name="theme-color" content="#0c121e" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="art/apple-touch-icon.png" />
+  <title>霓虹山道：極限甩尾 — Apex Touge</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="race-canvas"></canvas>
+
+  <!-- Garage & Track Select Hub (Floats cleanly beside rotating 3D Low-Poly Car!) -->
+  <div id="hub-layer" class="hub-layer">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">APEX</div>
+        <div>
+          <div class="brand-title">霓虹山道：極限甩尾</div>
+          <div class="brand-sub">APEX TOUGE · LOW-POLY MOUNTAIN DRIFT</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="stat-pill"><span>CR</span><strong id="res-credits">500</strong></div>
+        <div class="stat-pill"><span>★</span><strong id="res-stars">0/36</strong></div>
+        <button class="btn btn-sm" id="btn-auto-accel" type="button">自動油門：開</button>
+        <button class="btn btn-sm" id="btn-mute" type="button">音訊</button>
+      </div>
+    </header>
+
+    <nav class="nav-row">
+      <button class="tab-btn active" data-tab="race">山道賽程</button>
+      <button class="tab-btn" data-tab="garage">車庫選車</button>
+      <button class="tab-btn" data-tab="tune">性能改裝</button>
+    </nav>
+
+    <section id="hub-panel" class="hub-panel"></section>
+  </div>
+
+  <!-- Clean Japanese Arcade Racing HUD (Zero AI Clutter, Zero Landscape Clipping!) -->
+  <div id="play-layer" class="play-layer hidden">
+    <div class="play-top">
+      <div class="race-telemetry">
+        <div class="pos-box" id="hud-pos-wrap"><span class="lbl">POS</span><strong id="hud-pos">1/4</strong></div>
+        <div class="lap-box"><span class="lbl" id="hud-lap-lbl">LAP</span><strong id="hud-lap">1/2</strong></div>
+        <div class="time-box"><span class="lbl">TIME</span><strong id="hud-time">00:00.0</strong></div>
+        <div class="drift-total"><span class="lbl">DRIFT</span><strong id="hud-drift-total">0</strong></div>
+      </div>
+
+      <div class="top-right-col">
+        <div class="top-actions">
+          <button class="btn btn-sm" id="btn-pause" type="button">暫停</button>
+        </div>
+        <canvas id="minimap-canvas" width="108" height="108"></canvas>
+      </div>
+    </div>
+
+    <!-- Center Countdown ("3 - 2 - 1 - GO!") & Active Drift Combo Callout -->
+    <div id="countdown-banner" class="countdown-banner hidden">3</div>
+    <div id="drift-callout" class="drift-callout hidden">
+      <span class="drift-mult" id="drift-mult">×2.0</span>
+      <strong id="drift-pts">+1,250</strong>
+      <span class="drift-tag">APEX DRIFT</span>
+    </div>
+
+    <!-- Bottom Controls: Left Steering Rail/Paddles | Center Tachometer | Right Giant DRIFT & NITRO -->
+    <div class="play-bottom">
+      <div class="steer-pad" id="steer-pad">
+        <div class="steer-btn" id="btn-left">◀</div>
+        <div class="steer-btn" id="btn-right">▶</div>
+      </div>
+
+      <div class="tacho-cluster">
+        <div class="rpm-bar-track"><div id="rpm-fill" class="rpm-fill" style="width:30%"></div></div>
+        <div class="tacho-main">
+          <div class="gear-box" id="hud-gear">1</div>
+          <div class="kmh-wrap">
+            <strong id="hud-kmh">0</strong>
+            <span>KM/H</span>
+          </div>
+        </div>
+        <div class="nitro-bar-track">
+          <div id="nitro-fill" class="nitro-fill" style="width:25%"></div>
+          <span class="n-tick t1"></span><span class="n-tick t2"></span>
+        </div>
+      </div>
+
+      <div class="pedal-cluster">
+        <button class="race-btn btn-nitro" id="btn-nitro" type="button">
+          <span class="r-title">NITRO</span>
+          <span class="r-sub" id="nitro-pct">25%</span>
+        </button>
+        <button class="race-btn btn-drift" id="btn-drift" type="button">
+          <span class="r-title">DRIFT</span>
+          <span class="r-sub">甩尾</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-root" class="modal-backdrop hidden"></div>
+  <div id="toast-container"></div>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

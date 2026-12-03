@@ -1,0 +1,14 @@
+{
+  "appId": "com.apextouge.neondrift",
+  "appName": "霓虹山道",
+  "webDir": "www",
+  "server": {
+    "iosScheme": "capacitor"
+  },
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "scrollEnabled": false,
+    "backgroundColor": "#0c121e"
+  }
+}
