@@ -109,6 +109,7 @@ function renderLobby() {
 
 function deployMatch() {
   audio.unlock();
+  try { screen.orientation?.lock?.("landscape")?.catch?.(() => {}); } catch {}
   el("lobby-layer").classList.add("hidden");
   el("result-modal").classList.add("hidden");
   el("fullmap-modal").classList.add("hidden");

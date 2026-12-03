@@ -704,12 +704,18 @@ html, body {
 
 /* Zero-Clipping Compact Landscape Layout for iPhone / iPad */
 @media (max-height: 540px) {
-  .brand-title { font-size: 16px; }
+  .lobby-layer { padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .lobby-topbar { margin-bottom: 4px; }
+  .brand-title { font-size: 15px; }
   .brand-sub, .pc-hint { display: none; }
-  .scenario-card { padding: 8px 10px; gap: 6px; }
-  .opt-btn { padding: 6px 7px; }
-  .opt-title { font-size: 12px; }
+  .pill { padding: 3px 8px; font-size: 11px; }
+  .scenario-card { width: min(520px, 68vw); padding: 7px 10px; gap: 5px; }
+  .sec-label { font-size: 11px; margin-bottom: 3px; }
+  .opt-btn { padding: 5px 7px; }
+  .opt-title { font-size: 11px; }
   .opt-sub { display: none; }
+  .skin-chip { padding: 4px 7px; font-size: 10px; }
+  .btn-deploy { padding: 8px 16px; font-size: 13px; }
   .minimap-wrap { width: 84px; height: 84px; }
   .hud-bottom { width: min(260px, 40vw); bottom: 6px; }
   .move-stick-zone { width: 108px; height: 108px; bottom: 8px; }

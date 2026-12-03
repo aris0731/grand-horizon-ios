@@ -3,7 +3,7 @@
   "short_name": "孤島絕殺",
   "start_url": "./index.html",
   "display": "fullscreen",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#0d1524",
   "theme_color": "#0d1524",
   "icons": [
