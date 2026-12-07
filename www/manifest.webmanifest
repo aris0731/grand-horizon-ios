@@ -1,0 +1,13 @@
+{
+  "name": "黑色哨站：特戰突擊",
+  "short_name": "黑色哨站",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#090c11",
+  "theme_color": "#090c11",
+  "icons": [
+    { "src": "./art/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./art/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

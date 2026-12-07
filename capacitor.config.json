@@ -1,0 +1,14 @@
+{
+  "appId": "com.blacklineops.cqb",
+  "appName": "黑色哨站",
+  "webDir": "www",
+  "server": {
+    "iosScheme": "capacitor"
+  },
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false,
+    "scrollEnabled": false,
+    "backgroundColor": "#090c11"
+  }
+}

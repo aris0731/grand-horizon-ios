@@ -1,0 +1,16 @@
+{
+  "name": "blackline-ops-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Blackline Ops: Close Quarters — Native iOS Forced-Landscape Capacitor Wrapper",
+  "scripts": {
+    "cap:sync": "npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

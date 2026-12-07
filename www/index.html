@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="黑色哨站" />
+  <meta name="theme-color" content="#090c11" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="art/apple-touch-icon.png" />
+  <title>黑色哨站：特戰突擊 — BLACKLINE OPS</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="ops-canvas"></canvas>
+
+  <!-- Damage Vignette & Directional Hit Arc -->
+  <div id="dmg-vignette" class="dmg-vignette"></div>
+  <div id="dmg-arc-wrap" class="dmg-arc-wrap hidden">
+    <div id="dmg-arc" class="dmg-arc"></div>
+  </div>
+
+  <!-- Authentic 6x Mil-Dot Ballistic Sniper Optical Scope -->
+  <div id="sniper-scope" class="sniper-scope hidden">
+    <div class="scope-lens">
+      <div class="mil-h"></div>
+      <div class="mil-v"></div>
+      <div class="mil-ticks">
+        <span></span><span></span><span></span><span></span>
+      </div>
+      <div class="scope-center-dot"></div>
+      <div class="scope-readout" id="scope-readout">6.0× · M24-SWS · SHIFT 屏息</div>
+    </div>
+  </div>
+
+  <!-- Cinematic Mission Briefing Lobby (Backed by Photorealistic Key Art + Live 3D Sector) -->
+  <div id="lobby-layer" class="lobby-layer">
+    <div class="lobby-backdrop"></div>
+    <header class="lobby-head">
+      <div class="title-block">
+        <div class="title-tag">TASK FORCE 09 // CLOSE QUARTERS &amp; OVERWATCH</div>
+        <h1>黑色哨站：特戰突擊</h1>
+      </div>
+      <div class="op-stats">
+        <span class="op-pill" id="op-rank">LV.1 FIELD SPECIALIST</span>
+        <span class="op-pill amber" id="op-kills">KILLS 0</span>
+        <span class="op-pill" id="op-hs">HEADSHOTS 0</span>
+      </div>
+    </header>
+
+    <main class="lobby-main">
+      <div class="briefing-panel">
+        <div class="panel-section">
+          <div class="section-hdr">01 // 選擇作戰任務</div>
+          <div class="card-grid cols-3" id="mission-grid"></div>
+        </div>
+
+        <div class="panel-section">
+          <div class="section-hdr">02 // 戰區大氣與光影環境</div>
+          <div class="card-grid cols-3" id="weather-grid"></div>
+        </div>
+
+        <div class="panel-footer">
+          <label class="auto-check">
+            <input type="checkbox" id="chk-autofire" checked />
+            <span>準星鎖敵自動開火（手機推薦）</span>
+          </label>
+          <button id="btn-deploy" class="btn-deploy">執行突擊 DEPLOY</button>
+        </div>
+
+        <div class="key-legend">
+          PC：點擊畫面鎖定滑鼠 · WASD 移動 · 左鍵開火 · 右鍵開鏡 · 1/2/3 切換 MK18/M24狙擊/MP7消音 · R 換彈 · Q 插護甲板 · G 手榴彈 · U 無人機 · X 空襲
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modern Warfare / Battlefield Minimal Tactical HUD -->
+  <div id="hud-layer" class="hud-layer hidden">
+    <!-- Top Left: Square Tactical Radar + Wave Status -->
+    <div class="hud-tl">
+      <div class="radar-frame">
+        <canvas id="radar-canvas" width="144" height="144"></canvas>
+        <div class="radar-uav hidden" id="uav-tag">UAV ONLINE</div>
+      </div>
+      <div class="wave-bar">
+        <span id="hud-wave">WAVE 01/03</span>
+        <span class="hostile-cnt" id="hud-hostiles">HOSTILES 07</span>
+      </div>
+    </div>
+
+    <!-- Top Center: Smooth Tactical Compass Strip -->
+    <div class="compass-wrap">
+      <div class="compass-deg" id="compass-deg">180°</div>
+      <div class="compass-strip" id="compass-strip">NW · 330 · N · 030 · NE</div>
+      <div id="hud-banner" class="hud-banner hidden"></div>
+    </div>
+
+    <!-- Top Right: Minimal Kill Telemetry + Audio/Exit -->
+    <div class="hud-tr">
+      <div class="telem-box">
+        <span class="telem-num" id="hud-kills">0</span>
+        <span class="telem-lbl">KILLS</span>
+      </div>
+      <div class="telem-box amber">
+        <span class="telem-num" id="hud-streak">0</span>
+        <span class="telem-lbl">STREAK</span>
+      </div>
+      <button id="btn-mute" class="icon-btn">SFX</button>
+      <button id="btn-exit" class="icon-btn exit">ESC</button>
+    </div>
+
+    <!-- Center Precision Tactical Crosshair -->
+    <div id="crosshair" class="crosshair">
+      <div class="ch t"></div>
+      <div class="ch b"></div>
+      <div class="ch l"></div>
+      <div class="ch r"></div>
+      <div id="hit-x" class="hit-x hidden"></div>
+    </div>
+
+    <!-- Bottom Left: Warzone 3-Plate Armor + Health Bar -->
+    <div class="hud-bl">
+      <div class="armor-plates">
+        <div class="plate"><div id="plate-0" class="plate-fill"></div></div>
+        <div class="plate"><div id="plate-1" class="plate-fill"></div></div>
+        <div class="plate"><div id="plate-2" class="plate-fill"></div></div>
+        <span class="plate-cnt" id="hud-plates">×3</span>
+      </div>
+      <div class="hp-track"><div id="hp-fill" class="hp-fill"></div></div>
+    </div>
+
+    <!-- Bottom Right: Monospace Ammo Counter, 3 Weapons & Killstreaks -->
+    <div class="hud-br">
+      <div class="killstreaks">
+        <button id="ks-uav" class="ks-btn" disabled>UAV [U]</button>
+        <button id="ks-air" class="ks-btn" disabled>空襲 [X]</button>
+      </div>
+      <div class="ammo-block">
+        <div class="ammo-nums">
+          <span id="hud-mag" class="mag-big">30</span>
+          <span id="hud-res" class="res-sm">/ 150</span>
+        </div>
+        <div class="weapon-meta">
+          <span id="hud-wname">MK18 MOD-1</span>
+          <span id="hud-wmode" class="w-mode">AUTO</span>
+        </div>
+      </div>
+      <div class="weapon-tabs">
+        <button class="wtab active" data-w="mk18">1 MK18</button>
+        <button class="wtab" data-w="m24">2 M24狙擊</button>
+        <button class="wtab" data-w="mp7">3 MP7消音</button>
+      </div>
+    </div>
+
+    <!-- Sleek Translucent Gunmetal Landscape Touch Controls -->
+    <div id="touch-look" class="touch-look"></div>
+    <div id="stick-zone" class="stick-zone">
+      <div class="stick-ring"><div id="stick-knob" class="stick-knob"></div></div>
+    </div>
+
+    <div class="touch-pad">
+      <div class="pad-row">
+        <button id="t-plate" class="tac-btn sm">插板</button>
+        <button id="t-frag" class="tac-btn sm">手雷</button>
+        <button id="t-reload" class="tac-btn sm">換彈</button>
+      </div>
+      <div class="pad-row">
+        <button id="t-ads" class="tac-btn md">開鏡</button>
+        <button id="t-jump" class="tac-btn md">跳躍</button>
+        <button id="t-fire" class="tac-btn fire">射擊</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- After-Action Report Modal -->
+  <div id="result-modal" class="modal hidden">
+    <div class="aar-card">
+      <div class="aar-code">AFTER-ACTION REPORT // SECTOR 09</div>
+      <div id="aar-title" class="aar-title">MISSION ACCOMPLISHED</div>
+      <div id="aar-grade" class="aar-grade">RANK S</div>
+      <div class="aar-grid">
+        <div><strong id="aar-kills">0</strong><span>擊殺數</span></div>
+        <div><strong id="aar-hs">0</strong><span>精準爆頭</span></div>
+        <div><strong id="aar-acc">0%</strong><span>命中率</span></div>
+        <div><strong id="aar-score">0</strong><span>戰術評分</span></div>
+      </div>
+      <div class="aar-actions">
+        <button id="btn-retry" class="btn-deploy">再次突擊</button>
+        <button id="btn-lobby" class="btn-ghost">返回簡報室</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
