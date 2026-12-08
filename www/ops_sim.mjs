@@ -40,7 +40,7 @@ export class OpsProfile {
     this.data = data;
     this.missionId = saved?.missionId ?? "sweep";
     this.weatherId = saved?.weatherId ?? "golden";
-    this.autoFire = saved?.autoFire ?? true;
+    this.autoFire = saved?.autoFire ?? false;
     this.xp = saved?.xp ?? 0;
     this.totalKills = saved?.totalKills ?? 0;
     this.totalHeadshots = saved?.totalHeadshots ?? 0;

@@ -71,8 +71,8 @@
 
         <div class="panel-footer">
           <label class="auto-check">
-            <input type="checkbox" id="chk-autofire" checked />
-            <span>準星鎖敵自動開火（手機推薦）</span>
+            <input type="checkbox" id="chk-autofire" />
+            <span>準星鎖敵自動開火（選用輔助）</span>
           </label>
           <button id="btn-deploy" class="btn-deploy">執行突擊 DEPLOY</button>
         </div>
@@ -155,11 +155,13 @@
           <span id="hud-wmode" class="w-mode">AUTO</span>
         </div>
       </div>
-      <div class="weapon-tabs">
-        <button class="wtab active" data-w="mk18">1 MK18</button>
-        <button class="wtab" data-w="m24">2 M24狙擊</button>
-        <button class="wtab" data-w="mp7">3 MP7消音</button>
-      </div>
+    </div>
+
+    <!-- Bottom Center: Large Zero-Lag Tactical Weapon Switch Dock -->
+    <div class="weapon-dock">
+      <button class="wtab active" data-w="mk18"><span class="wk">1</span><strong>MK18</strong><small>步槍</small></button>
+      <button class="wtab" data-w="m24"><span class="wk">2</span><strong>M24</strong><small>重狙</small></button>
+      <button class="wtab" data-w="mp7"><span class="wk">3</span><strong>MP7</strong><small>消音</small></button>
     </div>
 
     <!-- Sleek Translucent Gunmetal Landscape Touch Controls -->

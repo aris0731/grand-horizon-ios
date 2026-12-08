@@ -209,12 +209,28 @@ function bindControls() {
     el("btn-mute").textContent = muted ? "MUTE" : "SFX";
   };
 
-  document.querySelectorAll(".wtab").forEach((b) => {
-    b.onclick = () => engine.switchWeapon(b.dataset.w);
+  // Instant 0ms weapon switching on pointerdown (no 300ms iOS click delay!)
+  const wTabs = Array.from(document.querySelectorAll(".wtab"));
+  wTabs.forEach((b) => {
+    b.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      audio.unlock();
+      engine.switchWeapon(b.dataset.w);
+      wTabs.forEach((t) => t.classList.toggle("active", t === b));
+    });
   });
 
-  el("ks-uav").onclick = () => engine.triggerKillstreak("uav");
-  el("ks-air").onclick = () => engine.triggerKillstreak("airstrike");
+  el("ks-uav").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    engine.triggerKillstreak("uav");
+  });
+  el("ks-air").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    engine.triggerKillstreak("airstrike");
+  });
 
   // Touch Action Buttons
   const holdBind = (id, onDown, onUp) => {
@@ -254,9 +270,10 @@ function bindControls() {
 
   stickZone.addEventListener("pointerdown", (e) => {
     e.preventDefault();
+    e.stopPropagation();
     audio.unlock();
     stickId = e.pointerId;
-    stickZone.setPointerCapture(stickId);
+    try { stickZone.setPointerCapture(stickId); } catch {}
     const r = stickZone.getBoundingClientRect();
     origin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     updateStick(e.clientX, e.clientY);
@@ -290,22 +307,29 @@ function bindControls() {
     engine.input.moveY = -dy / maxR;
   }
 
-  // Right Touch Look & Desktop PointerLock Mouse Aim
+  // Right Touch Look & Desktop PointerLock Mouse Aim (strictly separated mouse vs touch!)
   const look = el("touch-look");
   let lookId = null;
   let lastPt = { x: 0, y: 0 };
 
   look.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse") {
-      if (engine.mode === "active") el("ops-canvas").requestPointerLock?.();
-      if (e.button === 0) engine.input.firing = true;
-      if (e.button === 2) engine.input.ads = true;
+      if (engine.mode === "active") {
+        audio.unlock();
+        if (document.pointerLockElement !== el("ops-canvas")) {
+          el("ops-canvas").requestPointerLock?.();
+        } else {
+          if (e.button === 0) engine.input.firing = true;
+          if (e.button === 2) engine.input.ads = true;
+        }
+      }
       return;
     }
     e.preventDefault();
+    e.stopPropagation();
     audio.unlock();
     lookId = e.pointerId;
-    look.setPointerCapture(lookId);
+    try { look.setPointerCapture(lookId); } catch {}
     lastPt = { x: e.clientX, y: e.clientY };
   });
   look.addEventListener("pointermove", (e) => {
@@ -327,20 +351,30 @@ function bindControls() {
   look.addEventListener("pointerup", endLook);
   look.addEventListener("pointercancel", endLook);
 
+  // Desktop PointerLock mouse buttons ONLY (never triggers on iOS touch!)
   window.addEventListener("mousemove", (e) => {
     if (engine.mode === "active" && document.pointerLockElement === el("ops-canvas")) {
       engine.addLookDelta(e.movementX, e.movementY);
     }
   });
   window.addEventListener("mousedown", (e) => {
-    if (engine.mode !== "active" || e.target.closest("button")) return;
-    audio.unlock();
+    if (engine.mode !== "active" || document.pointerLockElement !== el("ops-canvas")) return;
     if (e.button === 0) engine.input.firing = true;
     if (e.button === 2) engine.input.ads = true;
   });
   window.addEventListener("mouseup", (e) => {
     if (e.button === 0) engine.input.firing = false;
     if (e.button === 2) engine.input.ads = false;
+  });
+  window.addEventListener("blur", () => {
+    keys.clear();
+    engine.resetInputs();
+  });
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement !== el("ops-canvas")) {
+      engine.input.firing = false;
+      engine.input.ads = false;
+    }
   });
   window.addEventListener("contextmenu", (e) => {
     if (engine.mode === "active") e.preventDefault();

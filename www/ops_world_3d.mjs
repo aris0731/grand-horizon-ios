@@ -11,35 +11,73 @@ export class BlacklineOps3D {
     this.data = data;
     this.audio = audio;
     this.cb = callbacks || {};
+    this.isMobile = (navigator.maxTouchPoints || 0) > 0 || /iPhone|iPad|Android/i.test(navigator.userAgent);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: "high-performance",
     });
+    this.renderer.autoClear = false; // Dual-pass: world + weapon depth-cleared overlay!
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Cap DPR cleanly for iPhone WKWebView stability & 60fps
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+    // 1. Main World Scene + High-Precision Depth Camera (near=0.30 eliminates Z-fighting!)
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(66, 1, 0.06, 480);
+    this.camera = new THREE.PerspectiveCamera(66, 1, 0.3, 340);
     this.scene.add(this.camera);
 
-    // Dynamic Muzzle Flash PointLight attached to camera/weapon!
-    this.muzzleLight = new THREE.PointLight("#ffad42", 0, 18, 1.8);
-    this.muzzleLight.position.set(0.18, -0.1, -0.85);
-    this.camera.add(this.muzzleLight);
+    // 2. Dedicated First-Person Weapon Overlay Scene (NEVER clips through walls!)
+    this.weaponScene = new THREE.Scene();
+    this.weaponCamera = new THREE.PerspectiveCamera(62, 1, 0.02, 8);
+    this.weaponScene.add(this.weaponCamera);
+    this.weaponHemi = new THREE.HemisphereLight("#d8e6f8", "#3a352e", 1.15);
+    this.weaponSun = new THREE.DirectionalLight("#ffdfad", 2.2);
+    this.weaponSun.position.set(2, 4, 2);
+    this.weaponMuzzleLight = new THREE.PointLight("#ffad42", 0, 4, 1.5);
+    this.weaponMuzzleLight.position.set(0.15, -0.05, -0.75);
+    this.weaponScene.add(this.weaponHemi, this.weaponSun, this.weaponMuzzleLight);
+
+    // World muzzle light illuminating walls/ground
+    this.worldMuzzleLight = new THREE.PointLight("#ffad42", 0, 14, 1.8);
+    this.scene.add(this.worldMuzzleLight);
 
     this.worldGroup = new THREE.Group();
     this.scene.add(this.worldGroup);
 
-    this.mode = "lobby"; // "lobby" | "active" | "gameover"
+    // Pre-allocated shared geometries & materials (ZERO per-shot GPU leaks!)
+    this._shared = {
+      tracerGeo: new THREE.BoxGeometry(0.036, 0.036, 1.55),
+      tracerPlayerMat: new THREE.MeshBasicMaterial({ color: "#ffdf80" }),
+      tracerSuppMat: new THREE.MeshBasicMaterial({ color: "#93c5fd" }),
+      tracerEnemyMat: new THREE.MeshBasicMaterial({ color: "#ff7b47" }),
+      shellGeo: new THREE.CylinderGeometry(0.008, 0.008, 0.036, 6),
+      sparkGeo: new THREE.BoxGeometry(0.11, 0.11, 0.11),
+      sparkMats: {
+        stone: new THREE.MeshBasicMaterial({ color: "#d6cbb8" }),
+        head: new THREE.MeshBasicMaterial({ color: "#ffbf3f" }),
+        hit: new THREE.MeshBasicMaterial({ color: "#c93b2b" }),
+        boom: new THREE.MeshBasicMaterial({ color: "#ff8c24" }),
+        smoke: new THREE.MeshBasicMaterial({ color: "#333842" }),
+      },
+      nadeGeo: new THREE.DodecahedronGeometry(0.14, 1),
+    };
+
+    // Temp vectors to avoid per-frame GC stalls
+    this._vDir = new THREE.Vector3();
+    this._vTmp = new THREE.Vector3();
+    this._vTarget = new THREE.Vector3();
+
+    this.mode = "lobby";
     this.missionCfg = data.missions[0];
     this.weatherCfg = data.weathers[0];
-    this.autoFire = true;
+    this.builtWeatherId = null;
+    this.autoFire = false;
 
     this.mats = null;
     this.sector = null;
@@ -47,6 +85,7 @@ export class BlacklineOps3D {
     this.sunLight = null;
     this.hemiLight = null;
     this.weatherParticles = null;
+    this._skyObj = null;
 
     this.player = null;
     this.enemies = [];
@@ -81,6 +120,16 @@ export class BlacklineOps3D {
     this.uavTimer = 0;
     this.banner = null;
 
+    // Graceful WebGL context loss guard
+    this.contextLost = false;
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.contextLost = false;
+    });
+
     this._onResize = () => this.resize();
     window.addEventListener("resize", this._onResize);
     window.addEventListener("orientationchange", this._onResize);
@@ -97,27 +146,57 @@ export class BlacklineOps3D {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.weaponCamera.aspect = w / h;
+    this.weaponCamera.updateProjectionMatrix();
   }
 
-  _rebuildScene(weatherId) {
-    this.weatherCfg = this.data.weathers.find((w) => w.id === weatherId) || this.data.weathers[0];
-    while (this.worldGroup.children.length > 0) this.worldGroup.remove(this.worldGroup.children[0]);
-    if (this.weaponRig) {
-      this.camera.remove(this.weaponRig.root);
-      this.weaponRig = null;
-    }
-    if (this.sunLight) this.scene.remove(this.sunLight, this.sunLight.target);
-    if (this.hemiLight) this.scene.remove(this.hemiLight);
-    if (this._skyObj) this.scene.remove(this._skyObj);
+  resetInputs() {
+    this.input.moveX = 0;
+    this.input.moveY = 0;
+    this.input.firing = false;
+    this.input.ads = false;
+    this.input.sprint = false;
+    this.input.holdBreath = false;
+  }
 
+  _clearDynamicEntities() {
+    for (const e of this.enemies) if (e.rig?.root) this.worldGroup.remove(e.rig.root);
+    for (const b of this.bullets) this.worldGroup.remove(b.mesh);
+    for (const g of this.grenades) this.worldGroup.remove(g.mesh);
+    for (const s of this.shells) this.worldGroup.remove(s.mesh);
+    for (const f of this.fx) this.worldGroup.remove(f.mesh);
     this.enemies = [];
     this.bullets = [];
     this.grenades = [];
     this.shells = [];
     this.fx = [];
+  }
 
-    const { sky, sunDir } = setupAtmosphericSkyAndIBL(this.renderer, this.scene, this.weatherCfg);
+  _ensureScene(weatherId) {
+    this.weatherCfg = this.data.weathers.find((w) => w.id === weatherId) || this.data.weathers[0];
+    this._clearDynamicEntities();
+
+    // Reuse existing sector & PBR materials if weather didn't change -> 0ms deploy & zero VRAM churn!
+    if (this.builtWeatherId === this.weatherCfg.id && this.sector && this.weaponRig) {
+      // Restore any exploded fuel barrels for fresh operation
+      for (const bar of this.sector.explosiveBarrels) {
+        if (!bar.alive) {
+          bar.alive = true;
+          this.sector.group.add(bar.mesh);
+        }
+      }
+      return;
+    }
+
+    while (this.worldGroup.children.length > 0) this.worldGroup.remove(this.worldGroup.children[0]);
+    if (this.sunLight) this.scene.remove(this.sunLight, this.sunLight.target);
+    if (this.hemiLight) this.scene.remove(this.hemiLight);
+    if (this._skyObj) this.scene.remove(this._skyObj);
+
+    const { sky, sunDir, envTex } = setupAtmosphericSkyAndIBL(this.renderer, this.scene, this.weatherCfg);
     this._skyObj = sky;
+    this.weaponScene.environment = envTex;
+    this.weaponScene.environmentIntensity = this.weatherCfg.id === "rain_night" ? 0.72 : 1.0;
 
     this.hemiLight = new THREE.HemisphereLight(
       this.weatherCfg.hemiSky,
@@ -127,28 +206,32 @@ export class BlacklineOps3D {
     this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(this.weatherCfg.sunColor, this.weatherCfg.sunIntensity);
-    this.sunLight.position.copy(sunDir).multiplyScalar(115);
+    this.sunLight.position.copy(sunDir).multiplyScalar(110);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.bias = -0.0004;
+    const shadowSize = this.isMobile ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 260;
-    const sc = 78;
+    this.sunLight.shadow.camera.far = 240;
+    const sc = 72;
     this.sunLight.shadow.camera.left = -sc;
     this.sunLight.shadow.camera.right = sc;
     this.sunLight.shadow.camera.top = sc;
     this.sunLight.shadow.camera.bottom = -sc;
     this.scene.add(this.sunLight, this.sunLight.target);
 
-    this.mats = createPbrMaterialLibrary(this.renderer, this.weatherCfg);
-    this.sector = buildUrbanSector(this.mats, this.weatherCfg);
+    this.mats = createPbrMaterialLibrary(this.renderer, this.weatherCfg, this.isMobile);
+    this.sector = buildUrbanSector(this.mats, this.weatherCfg, this.isMobile);
     this.worldGroup.add(this.sector.group);
 
-    this.weaponRig = createFpsWeaponRig(this.mats);
-    this.camera.add(this.weaponRig.root);
+    if (!this.weaponRig) {
+      this.weaponRig = createFpsWeaponRig(this.mats);
+      this.weaponCamera.add(this.weaponRig.root);
+    }
     this.weaponRig.root.visible = false;
 
     this._buildWeatherParticles();
+    this.builtWeatherId = this.weatherCfg.id;
   }
 
   _buildWeatherParticles() {
@@ -157,12 +240,12 @@ export class BlacklineOps3D {
       return;
     }
     const isRain = !!this.weatherCfg.rain;
-    const count = isRain ? 420 : 180;
+    const count = isRain ? (this.isMobile ? 220 : 380) : (this.isMobile ? 100 : 160);
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 90;
-      pos[i * 3 + 1] = Math.random() * 24;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+      pos[i * 3] = (Math.random() - 0.5) * 80;
+      pos[i * 3 + 1] = Math.random() * 22;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 80;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -170,7 +253,7 @@ export class BlacklineOps3D {
       color: isRain ? "#a8c7e8" : "#e3c596",
       size: isRain ? 0.14 : 0.22,
       transparent: true,
-      opacity: isRain ? 0.52 : 0.32,
+      opacity: isRain ? 0.5 : 0.3,
       depthWrite: false,
     });
     const pts = new THREE.Points(geo, mat);
@@ -180,13 +263,16 @@ export class BlacklineOps3D {
 
   loadLobbyScene(weatherId) {
     this.mode = "lobby";
-    this._rebuildScene(weatherId);
+    this.resetInputs();
+    this._ensureScene(weatherId);
+    if (this.weaponRig) this.weaponRig.root.visible = false;
   }
 
   startOperation({ missionId, weatherId, autoFire }) {
+    this.resetInputs();
     this.missionCfg = this.data.missions.find((m) => m.id === missionId) || this.data.missions[0];
-    this.autoFire = autoFire ?? true;
-    this._rebuildScene(weatherId);
+    this.autoFire = !!autoFire;
+    this._ensureScene(weatherId);
 
     const [sx, sy, sz] = this.missionCfg.spawnPos;
     const weaponsState = {};
@@ -208,10 +294,9 @@ export class BlacklineOps3D {
       plates: 3,
       grenades: 3,
       grounded: true,
-      crouch: false,
       weapons: weaponsState,
       activeWeaponId: this.missionCfg.defaultWeapon,
-      fireCooldown: 0,
+      fireCooldown: 0.45, // Brief deploy grace so player NEVER fires on frame 1!
       reloadTimer: 0,
       plateTimer: 0,
       muzzleTimer: 0,
@@ -232,24 +317,26 @@ export class BlacklineOps3D {
     this.timeScale = 1.0;
     this.slowMoTimer = 0;
     this.uavTimer = 0;
+    this.recoilVisual = 0;
+    this.boltAnimTimer = 0;
     this.weaponRig.setActive(this.player.activeWeaponId);
     this.weaponRig.root.visible = true;
     this.mode = "active";
 
     this._spawnWave(this.wave);
-    this._setBanner(`第 1 波交戰開始 · ${this.missionCfg.name}`, "#f59e0b", 3.2);
+    this._setBanner(`第 1 波交戰開始 · ${this.missionCfg.name}`, "#f59e0b", 3.0);
     this.audio?.playRadioStart?.();
   }
 
-  _setBanner(text, color = "#f8fafc", ttl = 2.8) {
+  _setBanner(text, color = "#f8fafc", ttl = 2.6) {
     this.banner = { text, color, ttl };
   }
 
   _spawnWave(waveNum) {
     const count = this.missionCfg.baseEnemies + (waveNum - 1) * 3;
     const sniperTarget = Math.max(1, Math.round(count * this.missionCfg.sniperRatio));
-    const perches = [...this.sector.sniperPerches];
-    const lanes = [...this.sector.assaultSpawns];
+    const perches = this.sector.sniperPerches;
+    const lanes = this.sector.assaultSpawns;
 
     for (let i = 0; i < count; i++) {
       let typeId = "rifleman";
@@ -295,8 +382,7 @@ export class BlacklineOps3D {
         armor: def.armor,
         alive: true,
         damaged: false,
-        fireCooldown: 0.9 + Math.random() * 1.4,
-        glintTimer: 0,
+        fireCooldown: 1.4 + Math.random() * 1.6,
         muzzleTimer: 0,
         strafeDir: Math.random() < 0.5 ? 1 : -1,
         strafeTimer: 1.5 + Math.random() * 2.0,
@@ -305,15 +391,15 @@ export class BlacklineOps3D {
     }
   }
 
-  // ---- Player Input Actions ----
+  // ---- Player Actions ----
   addLookDelta(dx, dy) {
     if (!this.player || this.mode !== "active") return;
     const w = this.player.weapons[this.player.activeWeaponId].def;
-    const sens = this.input.ads ? (w.scoped ? 0.0009 : 0.0019) : 0.0034;
+    const sens = this.input.ads ? (w.scoped ? 0.00095 : 0.0019) : 0.0034;
     this.player.yaw -= dx * sens;
-    this.player.pitch = Math.max(-1.25, Math.min(1.15, this.player.pitch - dy * sens));
-    this.swayX = Math.max(-0.045, Math.min(0.045, this.swayX - dx * 0.00025));
-    this.swayY = Math.max(-0.035, Math.min(0.035, this.swayY + dy * 0.00025));
+    this.player.pitch = Math.max(-1.2, Math.min(1.12, this.player.pitch - dy * sens));
+    this.swayX = Math.max(-0.04, Math.min(0.04, this.swayX - dx * 0.00022));
+    this.swayY = Math.max(-0.03, Math.min(0.03, this.swayY + dy * 0.00022));
   }
 
   switchWeapon(weaponId) {
@@ -321,8 +407,11 @@ export class BlacklineOps3D {
     if (this.player.activeWeaponId === weaponId) return;
     this.player.activeWeaponId = weaponId;
     this.player.reloadTimer = 0;
+    this.player.fireCooldown = 0.16;
     this.input.ads = false;
-    this.weaponRig.setActive(weaponId);
+    const wm = this.weaponRig.setActive(weaponId);
+    // Snap immediately to hip position so weapon switch feels zero-lag & snappy
+    wm.group.position.copy(wm.hipPos);
     this.audio?.playWeaponSwap?.();
   }
 
@@ -354,12 +443,11 @@ export class BlacklineOps3D {
   triggerGrenade() {
     if (!this.player || this.mode !== "active" || this.player.grenades <= 0) return;
     this.player.grenades--;
-    const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
-    const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 1), this.mats.containerOlive);
-    const sx = this.player.x + dir.x * 0.8;
-    const sy = this.player.y + 1.55 + dir.y * 0.5;
-    const sz = this.player.z + dir.z * 0.8;
+    this.camera.getWorldDirection(this._vDir);
+    const mesh = new THREE.Mesh(this._shared.nadeGeo, this.mats.containerOlive);
+    const sx = this.player.x + this._vDir.x * 0.8;
+    const sy = this.player.y + 1.55 + this._vDir.y * 0.5;
+    const sz = this.player.z + this._vDir.z * 0.8;
     mesh.position.set(sx, sy, sz);
     this.worldGroup.add(mesh);
     this.grenades.push({
@@ -367,9 +455,9 @@ export class BlacklineOps3D {
       x: sx,
       y: sy,
       z: sz,
-      vx: dir.x * 23,
-      vy: Math.max(5.5, dir.y * 16 + 7.5),
-      vz: dir.z * 23,
+      vx: this._vDir.x * 23,
+      vy: Math.max(5.5, this._vDir.y * 16 + 7.5),
+      vz: this._vDir.z * 23,
       fuse: 2.0,
     });
     this.audio?.playWeaponSwap?.();
@@ -381,7 +469,7 @@ export class BlacklineOps3D {
     if (kind === "uav" && ks.uavReady && this.player.uavUsedAtStreak < 3) {
       this.player.uavUsedAtStreak = this.player.streak;
       this.uavTimer = 20;
-      this._setBanner("UAV 戰術偵察機上線 · 全敵軍即時定位 20s", "#38bdf8", 3.2);
+      this._setBanner("UAV 戰術偵察機上線 · 全敵軍定位 20s", "#38bdf8", 3.0);
       this.audio?.playKillstreak?.("uav");
     } else if (kind === "airstrike" && ks.airstrikeReady && this.player.airstrikeUsedAtStreak < 6) {
       this.player.airstrikeUsedAtStreak = this.player.streak;
@@ -390,10 +478,9 @@ export class BlacklineOps3D {
   }
 
   _callPrecisionAirstrike() {
-    this._setBanner("精準空襲已鎖定目標區！高能轟炸來襲", "#f59e0b", 3.5);
+    this._setBanner("精準空襲鎖定目標區！高能轟炸來襲", "#f59e0b", 3.2);
     this.audio?.playKillstreak?.("airstrike");
-    const alive = this.enemies.filter((e) => e.alive);
-    const targets = alive.slice(0, 5);
+    const targets = this.enemies.filter((e) => e.alive).slice(0, 5);
     targets.forEach((en, idx) => {
       setTimeout(() => {
         if (this.mode !== "active") return;
@@ -402,9 +489,11 @@ export class BlacklineOps3D {
     });
   }
 
-  // ---- Main Loop ----
+  // ---- Main Render Loop (Dual-Pass: World + Depth-Cleared Weapon Overlay!) ----
   _loop(ts) {
     this._raf = requestAnimationFrame((t) => this._loop(t));
+    if (this.contextLost) return;
+
     const rawDt = Math.min(0.05, Math.max(0.001, (ts - this._lastTs) / 1000));
     this._lastTs = ts;
 
@@ -424,7 +513,15 @@ export class BlacklineOps3D {
       this._updateActive(dt, rawDt);
     }
 
+    // Pass 1: Render 3D Urban World with high-precision near=0.30
+    this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
+
+    // Pass 2: Clear Depth ONLY & Render Sculpted First-Person Weapon -> NEVER clips through walls!
+    if (this.mode === "active" && this.weaponRig?.root.visible) {
+      this.renderer.clearDepth();
+      this.renderer.render(this.weaponScene, this.weaponCamera);
+    }
   }
 
   _updateLobby(dt) {
@@ -445,17 +542,16 @@ export class BlacklineOps3D {
     for (let i = 0; i < count; i++) {
       const ix = i * 3;
       if (isRain) {
-        arr[ix + 1] -= 34 * dt;
-        arr[ix] -= 3.5 * dt;
+        arr[ix + 1] -= 32 * dt;
+        arr[ix] -= 3.0 * dt;
         if (arr[ix + 1] < 0) {
-          arr[ix] = cx + (Math.random() - 0.5) * 70;
-          arr[ix + 1] = 22 + Math.random() * 8;
-          arr[ix + 2] = cz + (Math.random() - 0.5) * 70;
+          arr[ix] = cx + (Math.random() - 0.5) * 65;
+          arr[ix + 1] = 20 + Math.random() * 8;
+          arr[ix + 2] = cz + (Math.random() - 0.5) * 65;
         }
       } else {
-        arr[ix] += 2.2 * dt;
-        arr[ix + 1] += Math.sin(this.time + i) * 0.25 * dt;
-        if (arr[ix] > cx + 45) arr[ix] = cx - 45;
+        arr[ix] += 2.0 * dt;
+        if (arr[ix] > cx + 40) arr[ix] = cx - 40;
       }
     }
     pts.geometry.attributes.position.needsUpdate = true;
@@ -483,7 +579,6 @@ export class BlacklineOps3D {
     this._updateGrenades(dt);
     this._updateShellsAndFx(dt);
 
-    // Check Wave Clear
     const aliveCount = this.enemies.reduce((acc, e) => acc + (e.alive ? 1 : 0), 0);
     if (aliveCount === 0) {
       if (this.wave >= this.missionCfg.waves) {
@@ -491,19 +586,18 @@ export class BlacklineOps3D {
         return;
       }
       this.wave++;
-      // Resupply between waves
       this.player.plates = Math.min(4, this.player.plates + 2);
       this.player.grenades = Math.min(4, this.player.grenades + 1);
       for (const ws of Object.values(this.player.weapons)) {
         ws.reserve = Math.min(ws.def.reserveMax, ws.reserve + ws.def.magSize * 2);
       }
       this._spawnWave(this.wave);
-      this._setBanner(`第 ${this.wave} 波敵軍增援抵達 · 彈藥與護甲已補給`, "#38bdf8", 3.2);
+      this._setBanner(`第 ${this.wave} 波敵軍增援抵達 · 彈藥與護甲已補給`, "#38bdf8", 3.0);
       this.audio?.playRadioStart?.();
     }
 
     this.hudTimer += rawDt;
-    if (this.hudTimer >= 0.055) {
+    if (this.hudTimer >= 0.08) {
       this.hudTimer = 0;
       this.cb.onHudUpdate?.(this._buildHudSnapshot(aliveCount));
     }
@@ -514,7 +608,7 @@ export class BlacklineOps3D {
     const ws = p.weapons[p.activeWeaponId];
     const wDef = ws.def;
 
-    // Movement relative to facing yaw
+    // Movement relative to yaw with exact OBB sliding collision across full body height!
     const fwdX = Math.sin(p.yaw);
     const fwdZ = Math.cos(p.yaw);
     const rightX = -Math.cos(p.yaw);
@@ -530,19 +624,17 @@ export class BlacklineOps3D {
       const nz = mz / Math.max(1, mag);
       const stepX = p.x + nx * speed * dt;
       const stepZ = p.z + nz * speed * dt;
-      if (!this._collidesSolid(stepX, p.z, 0.55, p.y + 0.9)) p.x = stepX;
-      if (!this._collidesSolid(p.x, stepZ, 0.55, p.y + 0.9)) p.z = stepZ;
+      if (!this._collidesCapsule(stepX, p.z, 0.72, p.y + 0.3, p.y + 1.65)) p.x = stepX;
+      if (!this._collidesCapsule(p.x, stepZ, 0.72, p.y + 0.3, p.y + 1.65)) p.z = stepZ;
       p.speed = speed * Math.min(1, mag);
     } else {
       p.speed = 0;
     }
 
-    // Clamp inside outpost walls
-    p.x = Math.max(-61, Math.min(61, p.x));
-    p.z = Math.max(-61, Math.min(61, p.z));
+    p.x = Math.max(-61.5, Math.min(61.5, p.x));
+    p.z = Math.max(-61.5, Math.min(61.5, p.z));
 
-    // Gravity + Walkable Overwatch Deck / Ramp
-    const floorY = this.sector.sampleFloorHeight(p.x, p.z);
+    const floorY = this.sector.sampleFloorHeight(p.x, p.z, p.y);
     p.vy -= 21 * dt;
     p.y += p.vy * dt;
     if (p.y <= floorY) {
@@ -551,7 +643,6 @@ export class BlacklineOps3D {
       p.grounded = true;
     }
 
-    // Reload & Armor Plate timers
     if (p.reloadTimer > 0) {
       p.reloadTimer -= rawDt;
       if (p.reloadTimer <= 0) {
@@ -569,15 +660,13 @@ export class BlacklineOps3D {
         p.plateTimer = 0;
       }
     }
-
-    // Passive tactical HP regeneration after 4.5s without taking damage
     if (this.damageFlashTimer <= 0 && p.hp < p.maxHp) {
       p.hp = Math.min(p.maxHp, p.hp + 4.5 * rawDt);
     }
 
     // Camera Positioning & Sniper Breath Sway
     const eyeY = p.y + 1.66;
-    const breatheAmp = this.input.ads && wDef.scoped && !this.input.holdBreath ? 0.0055 : 0.0006;
+    const breatheAmp = this.input.ads && wDef.scoped && !this.input.holdBreath ? 0.005 : 0.0005;
     const breathPitch = Math.sin(this.time * 1.9) * breatheAmp;
     const breathYaw = Math.cos(this.time * 1.1) * breatheAmp * 0.7;
 
@@ -588,14 +677,16 @@ export class BlacklineOps3D {
     this.camera.lookAt(lookX, lookY, lookZ);
 
     const targetFov = this.input.ads ? wDef.adsFov : 66;
-    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, rawDt * 15);
-    this.camera.updateProjectionMatrix();
+    if (Math.abs(targetFov - this.camera.fov) > 0.05) {
+      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, rawDt * 15);
+      this.camera.updateProjectionMatrix();
+    }
 
-    // Firing (Manual OR Auto-Fire Assist when crosshair locks onto enemy!)
+    // Firing (Manual first; optional Auto-Fire ONLY after 1.2s grace & tight 2.5 deg center lock!)
     if (p.fireCooldown > 0) p.fireCooldown -= rawDt;
     let wantFire = this.input.firing;
     let lockedEnemy = null;
-    if (this.autoFire && !wantFire && p.reloadTimer <= 0) {
+    if (this.autoFire && !wantFire && this.elapsed > 1.2 && p.reloadTimer <= 0) {
       lockedEnemy = this._findCrosshairTarget();
       if (lockedEnemy) wantFire = true;
     }
@@ -603,41 +694,41 @@ export class BlacklineOps3D {
       this._firePlayerWeapon(lockedEnemy);
     }
 
-    // Dynamic Muzzle Light & Viewmodel Kinematics
+    // Muzzle Light & Weapon Overlay Kinematics
     const wm = this.weaponRig.getActive();
     if (p.muzzleTimer > 0) {
       p.muzzleTimer -= rawDt;
       wm.flash.visible = true;
       wm.flash.rotation.z = Math.random() * Math.PI * 2;
-      this.muzzleLight.intensity = wDef.suppressed ? 2.5 : 18.0;
+      this.weaponMuzzleLight.intensity = wDef.suppressed ? 1.5 : 8.0;
+      this.worldMuzzleLight.intensity = wDef.suppressed ? 2.0 : 14.0;
+      this.worldMuzzleLight.position.set(p.x + fwdX * 1.1, eyeY - 0.1, p.z + fwdZ * 1.1);
     } else {
       wm.flash.visible = false;
-      this.muzzleLight.intensity = 0;
+      this.weaponMuzzleLight.intensity = 0;
+      this.worldMuzzleLight.intensity = 0;
     }
 
-    // Hide 3D viewmodel when looking cleanly through 6x optical sniper lens
     const inSniperLens = this.input.ads && wDef.scoped && this.camera.fov < 26;
     this.weaponRig.root.visible = !inSniperLens;
 
-    const bob = p.speed > 0.8 ? Math.sin(this.time * 10.5) * (this.input.ads ? 0.002 : 0.011) : Math.sin(this.time * 1.8) * 0.0025;
-    const bobX = p.speed > 0.8 ? Math.cos(this.time * 5.25) * (this.input.ads ? 0.0015 : 0.008) : 0;
+    const bob = p.speed > 0.8 ? Math.sin(this.time * 10.5) * (this.input.ads ? 0.002 : 0.01) : Math.sin(this.time * 1.8) * 0.0022;
+    const bobX = p.speed > 0.8 ? Math.cos(this.time * 5.25) * (this.input.ads ? 0.0015 : 0.007) : 0;
     const basePos = this.input.ads ? wm.adsPos : wm.hipPos;
 
-    const targetPos = new THREE.Vector3(
+    this._vTarget.set(
       basePos.x + this.swayX + bobX,
       basePos.y + this.swayY + bob - (p.reloadTimer > 0 ? 0.08 : 0),
       basePos.z + this.recoilVisual * 0.09
     );
-    wm.group.position.lerp(targetPos, Math.min(1, rawDt * 18));
+    wm.group.position.lerp(this._vTarget, Math.min(1, rawDt * 18));
     wm.group.rotation.x = this.recoilVisual * 0.24 - (p.reloadTimer > 0 ? 0.42 : 0);
     wm.group.rotation.z = -this.swayX * 1.8 + (p.reloadTimer > 0 ? 0.35 : 0);
 
-    // Reload magazine drop animation
     if (wm.magGroup) {
       const magDrop = p.reloadTimer > 0 ? Math.sin((p.reloadTimer / wDef.reloadSec) * Math.PI) * 0.14 : 0;
       wm.magGroup.position.y = -0.045 - magDrop;
     }
-    // Bolt-action cycling animation for M24 sniper
     if (p.activeWeaponId === "m24" && wm.bolt) {
       const cyc = this.boltAnimTimer > 0 ? Math.sin((this.boltAnimTimer / 0.55) * Math.PI) : 0;
       wm.bolt.rotation.z = -cyc * 0.9;
@@ -649,10 +740,9 @@ export class BlacklineOps3D {
     const p = this.player;
     const ws = p.weapons[p.activeWeaponId];
     if (ws.mag <= 0) return null;
-    const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
+    this.camera.getWorldDirection(this._vDir);
     const origin = this.camera.position;
-    const cosCone = Math.cos(this.input.ads ? (ws.def.scoped ? 0.028 : 0.055) : 0.09);
+    const cosCone = Math.cos(this.input.ads ? (ws.def.scoped ? 0.022 : 0.04) : 0.048);
 
     let best = null;
     let bestD = ws.def.range;
@@ -663,8 +753,8 @@ export class BlacklineOps3D {
       const dy = targetY - origin.y;
       const dz = e.z - origin.z;
       const d = Math.hypot(dx, dy, dz);
-      if (d > bestD || d < 1.0) continue;
-      const dot = (dx * dir.x + dy * dir.y + dz * dir.z) / d;
+      if (d > bestD || d < 1.2) continue;
+      const dot = (dx * this._vDir.x + dy * this._vDir.y + dz * this._vDir.z) / d;
       if (dot < cosCone) continue;
       if (this._lineBlocked(origin.x, origin.y, origin.z, e.x, targetY, e.z)) continue;
       bestD = d;
@@ -687,49 +777,54 @@ export class BlacklineOps3D {
     p.fireCooldown = 1 / wDef.fireRate;
     p.muzzleTimer = 0.055;
     this.recoilVisual = Math.min(1.0, this.recoilVisual + wDef.recoilKick * 8);
-    p.pitch = Math.min(1.15, p.pitch + wDef.recoilPitch * (this.input.ads ? 0.55 : 0.85));
+    p.pitch = Math.min(1.12, p.pitch + wDef.recoilPitch * (this.input.ads ? 0.52 : 0.8));
     p.yaw += (Math.random() - 0.5) * wDef.recoilYaw;
     if (wDef.id === "m24") this.boltAnimTimer = 0.55;
 
     this.audio?.playGunshot?.(wDef.sound, 1.0);
     this._ejectBrassShell();
 
-    // Instant high-precision ray/ballistic check + visible tracer bolt!
-    const origin = this.camera.position.clone();
-    const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
+    const origin = this.camera.position;
+    this.camera.getWorldDirection(this._vDir);
 
     if (lockedEnemy) {
       const ty = lockedEnemy.def.isDrone ? lockedEnemy.y : lockedEnemy.y + 1.42;
-      const toEn = new THREE.Vector3(lockedEnemy.x - origin.x, ty - origin.y, lockedEnemy.z - origin.z).normalize();
-      dir.lerp(toEn, 0.72).normalize();
+      this._vTmp.set(lockedEnemy.x - origin.x, ty - origin.y, lockedEnemy.z - origin.z).normalize();
+      this._vDir.lerp(this._vTmp, 0.7).normalize();
     }
 
     const spread = this.input.ads ? wDef.adsSpread : wDef.spread;
-    dir.x += (Math.random() - 0.5) * spread * 2;
-    dir.y += (Math.random() - 0.5) * spread * 2;
-    dir.z += (Math.random() - 0.5) * spread * 2;
-    dir.normalize();
+    this._vDir.x += (Math.random() - 0.5) * spread * 2;
+    this._vDir.y += (Math.random() - 0.5) * spread * 2;
+    this._vDir.z += (Math.random() - 0.5) * spread * 2;
+    this._vDir.normalize();
 
-    // Spawn crisp high-velocity tracer
+    if (this.bullets.length >= 42) {
+      const old = this.bullets.shift();
+      this.worldGroup.remove(old.mesh);
+    }
+
     const tracer = new THREE.Mesh(
-      new THREE.BoxGeometry(0.035, 0.035, 1.6),
-      new THREE.MeshBasicMaterial({ color: wDef.suppressed ? "#93c5fd" : "#ffdf80" })
+      this._shared.tracerGeo,
+      wDef.suppressed ? this._shared.tracerSuppMat : this._shared.tracerPlayerMat
     );
-    tracer.position.copy(origin).addScaledVector(dir, 1.4);
-    tracer.lookAt(origin.clone().addScaledVector(dir, 12));
+    const sx = origin.x + this._vDir.x * 1.4;
+    const sy = origin.y + this._vDir.y * 1.4;
+    const sz = origin.z + this._vDir.z * 1.4;
+    tracer.position.set(sx, sy, sz);
+    tracer.lookAt(sx + this._vDir.x * 10, sy + this._vDir.y * 10, sz + this._vDir.z * 10);
     this.worldGroup.add(tracer);
 
     this.bullets.push({
       mesh: tracer,
       fromPlayer: true,
       weapon: wDef,
-      x: tracer.position.x,
-      y: tracer.position.y,
-      z: tracer.position.z,
-      dx: dir.x,
-      dy: dir.y,
-      dz: dir.z,
+      x: sx,
+      y: sy,
+      z: sz,
+      dx: this._vDir.x,
+      dy: this._vDir.y,
+      dz: this._vDir.z,
       speed: wDef.scoped ? 390 : 280,
       traveled: 0,
       maxRange: wDef.range,
@@ -739,26 +834,28 @@ export class BlacklineOps3D {
   }
 
   _ejectBrassShell() {
-    const wm = this.weaponRig.getActive();
-    const worldPos = wm.ejectionPort.clone().applyMatrix4(wm.group.matrixWorld);
-    const shell = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.008, 0.008, 0.036, 6),
-      this.mats.brassShell
+    if (this.shells.length >= 18) {
+      const old = this.shells.shift();
+      this.worldGroup.remove(old.mesh);
+    }
+    const right = this._vTmp.set(1, 0.4, 0.15).applyQuaternion(this.camera.quaternion).normalize();
+    const shell = new THREE.Mesh(this._shared.shellGeo, this.mats.brassShell);
+    shell.position.set(
+      this.camera.position.x + right.x * 0.25,
+      this.camera.position.y - 0.12,
+      this.camera.position.z + right.z * 0.25
     );
-    shell.position.copy(worldPos);
     this.worldGroup.add(shell);
 
-    const right = new THREE.Vector3(1, 0.45, 0.15).applyQuaternion(this.camera.quaternion).normalize();
     this.shells.push({
       mesh: shell,
-      vx: right.x * (2.6 + Math.random() * 1.2),
-      vy: 1.8 + Math.random() * 0.9,
-      vz: right.z * (2.6 + Math.random() * 1.2),
-      ttl: 1.6,
+      vx: right.x * (2.5 + Math.random() * 1.1),
+      vy: 1.7 + Math.random() * 0.8,
+      vz: right.z * (2.5 + Math.random() * 1.1),
+      ttl: 1.2,
     });
   }
 
-  // ---- Enemy Squad AI (Cover Peeking, Rooftop Sniper Glint, Heavy Push, Drone Patrol) ----
   _updateEnemies(dt) {
     const p = this.player;
     for (let i = 0; i < this.enemies.length; i++) {
@@ -774,13 +871,11 @@ export class BlacklineOps3D {
       const hasLOS = dist < e.def.range && !this._lineBlocked(e.x, e.y + 1.45, e.z, p.x, p.y + 1.45, p.z);
 
       if (e.def.isDrone) {
-        // Orbiting combat drone
         const ang = this.time * 0.8 + i * 2.1;
         e.x += Math.cos(ang) * 4.5 * dt;
         e.z += Math.sin(ang) * 4.5 * dt;
         e.y = 6.2 + Math.sin(this.time * 2.4 + i) * 0.8;
       } else if (!e.def.isSniper) {
-        // Tactical strafe / advance toward cover lanes
         e.strafeTimer -= dt;
         if (e.strafeTimer <= 0) {
           e.strafeDir *= -1;
@@ -797,40 +892,41 @@ export class BlacklineOps3D {
         }
         const nx = e.x + mx * e.def.speed * dt;
         const nz = e.z + mz * e.def.speed * dt;
-        if (!this._collidesSolid(nx, e.z, 0.55, e.y + 0.9)) e.x = nx;
-        if (!this._collidesSolid(e.x, nz, 0.55, e.y + 0.9)) e.z = nz;
+        if (!this._collidesCapsule(nx, e.z, 0.62, e.y + 0.3, e.y + 1.65)) e.x = nx;
+        if (!this._collidesCapsule(e.x, nz, 0.62, e.y + 0.3, e.y + 1.65)) e.z = nz;
         e.speed = Math.hypot(mx, mz) * e.def.speed;
       }
 
-      // Enemy Firing + Rooftop Sniper Scope Glint Telegraph!
       e.fireCooldown -= dt;
       if (e.def.isSniper && e.rig.sniperGlint) {
         const showGlint = hasLOS && e.fireCooldown < 1.05 && e.fireCooldown > 0;
         e.rig.sniperGlint.visible = showGlint;
-        if (showGlint) {
-          e.rig.sniperGlint.scale.setScalar(0.85 + Math.sin(this.time * 28) * 0.3);
-        }
+        if (showGlint) e.rig.sniperGlint.scale.setScalar(0.85 + Math.sin(this.time * 28) * 0.3);
       }
 
       if (hasLOS && e.fireCooldown <= 0) {
-        e.fireCooldown = Math.max(0.45, (1 / e.def.fireRate) * (1.5 + Math.random() * 0.8));
+        e.fireCooldown = Math.max(0.5, (1 / e.def.fireRate) * (1.55 + Math.random() * 0.8));
         e.muzzleTimer = 0.07;
 
         const len = Math.max(0.1, Math.hypot(dx, dy, dz));
         const inacc = e.def.isSniper ? 0.032 : 0.068;
-        const dir = new THREE.Vector3(
+        this._vDir.set(
           dx / len + (Math.random() - 0.5) * inacc,
           dy / len + (Math.random() - 0.5) * inacc * 0.6,
           dz / len + (Math.random() - 0.5) * inacc
         ).normalize();
 
-        const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(0.045, 0.045, 1.35),
-          new THREE.MeshBasicMaterial({ color: "#ff7b47" })
-        );
+        if (this.bullets.length >= 42) {
+          const old = this.bullets.shift();
+          this.worldGroup.remove(old.mesh);
+        }
+
+        const mesh = new THREE.Mesh(this._shared.tracerGeo, this._shared.tracerEnemyMat);
         const fy = e.def.isDrone ? e.y - 0.1 : e.y + 1.42;
-        mesh.position.set(e.x + dir.x * 0.8, fy, e.z + dir.z * 0.8);
-        mesh.lookAt(e.x + dir.x * 10, fy + dir.y * 10, e.z + dir.z * 10);
+        const bx = e.x + this._vDir.x * 0.8;
+        const bz = e.z + this._vDir.z * 0.8;
+        mesh.position.set(bx, fy, bz);
+        mesh.lookAt(bx + this._vDir.x * 10, fy + this._vDir.y * 10, bz + this._vDir.z * 10);
         this.worldGroup.add(mesh);
 
         this.bullets.push({
@@ -838,18 +934,18 @@ export class BlacklineOps3D {
           fromPlayer: false,
           owner: e,
           damage: e.def.damage,
-          x: mesh.position.x,
-          y: mesh.position.y,
-          z: mesh.position.z,
-          dx: dir.x,
-          dy: dir.y,
-          dz: dir.z,
+          x: bx,
+          y: fy,
+          z: bz,
+          dx: this._vDir.x,
+          dy: this._vDir.y,
+          dz: this._vDir.z,
           speed: e.def.isSniper ? 260 : 180,
           traveled: 0,
           maxRange: e.def.range + 15,
         });
 
-        const vol = Math.max(0.08, 1 - dist / 120) * 0.55;
+        const vol = Math.max(0.08, 1 - dist / 120) * 0.5;
         this.audio?.playGunshot?.(e.def.isSniper ? "sniper" : "carbine", vol);
       }
 
@@ -858,7 +954,6 @@ export class BlacklineOps3D {
       e.rig.root.position.set(e.x, e.y, e.z);
       e.rig.root.rotation.y = e.yaw;
 
-      // Show clean thin health bar if damaged or UAV active
       const showHp = e.damaged || this.uavTimer > 0;
       e.rig.hpBg.visible = showHp;
       if (showHp) {
@@ -884,18 +979,17 @@ export class BlacklineOps3D {
 
       let remove = false;
 
-      if (ny <= 0 || this._collidesSolid(nx, nz, 0.08, ny)) {
-        this._spawnSparks(nx, Math.max(0.05, ny), nz, "#d6cbb8", 5);
+      if (ny <= 0 || this._collidesPoint(nx, ny, nz, 0.08)) {
+        this._spawnSparks(nx, Math.max(0.05, ny), nz, "stone", 4);
         remove = true;
       }
 
-      // Check Interactive Red Explosive Fuel Barrels!
       if (!remove && b.fromPlayer) {
         for (const bar of this.sector.explosiveBarrels) {
           if (!bar.alive) continue;
-          if (Math.hypot(nx - bar.x, nz - bar.z) < 0.72 && ny >= 0 && ny <= 1.4) {
+          if (Math.hypot(nx - bar.x, nz - bar.z) < 0.75 && ny >= 0 && ny <= 1.45) {
             bar.alive = false;
-            this.worldGroup.remove(bar.mesh);
+            this.sector.group.remove(bar.mesh);
             this._explodeAt(bar.x, 0.8, bar.z, 10.5, 195, true);
             remove = true;
             break;
@@ -903,7 +997,6 @@ export class BlacklineOps3D {
         }
       }
 
-      // Player bullet hits Enemy
       if (!remove && b.fromPlayer) {
         for (const e of this.enemies) {
           if (!e.alive) continue;
@@ -919,19 +1012,16 @@ export class BlacklineOps3D {
             p.shotsHit++;
             this.hitMarkerTimer = 0.2;
             this.hitMarkerHeadshot = isHead;
-            this._spawnSparks(nx, ny, nz, isHead ? "#ffbf3f" : "#c93b2b", isHead ? 8 : 5);
+            this._spawnSparks(nx, ny, nz, isHead ? "head" : "hit", isHead ? 6 : 4);
             this.audio?.playHitConfirm?.(isHead);
 
-            if (e.hp <= 0) {
-              this._eliminateEnemy(e, isHead, b.weapon.scoped);
-            }
+            if (e.hp <= 0) this._eliminateEnemy(e, isHead, b.weapon.scoped);
             remove = true;
             break;
           }
         }
       }
 
-      // Enemy bullet hits Player
       if (!remove && !b.fromPlayer) {
         if (Math.hypot(nx - p.x, nz - p.z) < 0.65 && ny >= p.y && ny <= p.y + 1.85) {
           const dmg = b.damage;
@@ -944,16 +1034,13 @@ export class BlacklineOps3D {
             p.hp = Math.max(0, p.hp - dmg);
           }
           this.damageFlashTimer = 0.36;
-          // Compute exact relative angle for directional red hit arc!
           const angleToShooter = Math.atan2(b.owner.x - p.x, b.owner.z - p.z);
           this.damageAngleRad = angleToShooter - p.yaw;
           this.damageArcTimer = 0.85;
           this.audio?.playHitTaken?.();
           remove = true;
 
-          if (p.hp <= 0) {
-            this._finishOperation(false);
-          }
+          if (p.hp <= 0) this._finishOperation(false);
         }
       }
 
@@ -972,7 +1059,7 @@ export class BlacklineOps3D {
   _eliminateEnemy(e, isHeadshot, isSniper) {
     e.alive = false;
     this.worldGroup.remove(e.rig.root);
-    this._spawnSparks(e.x, e.y + 1.1, e.z, "#ff7a2f", 10);
+    this._spawnSparks(e.x, e.y + 1.1, e.z, "boom", 8);
 
     const p = this.player;
     p.kills++;
@@ -980,12 +1067,11 @@ export class BlacklineOps3D {
     if (isHeadshot) p.headshots++;
     p.score += e.def.score + (isHeadshot ? 100 : 0);
 
-    // Cinematic Sniper Headshot Slow-Mo Killcam Pulse!
     if (isHeadshot && isSniper) {
       this.slowMoTimer = 0.45;
-      this._setBanner(`精準爆頭擊殺 · ${e.def.name} +${e.def.score + 100}`, "#fbbf24", 2.6);
+      this._setBanner(`精準爆頭擊殺 · ${e.def.name} +${e.def.score + 100}`, "#fbbf24", 2.5);
     } else if (isHeadshot) {
-      this._setBanner(`爆頭擊殺 · ${e.def.name}`, "#f59e0b", 2.0);
+      this._setBanner(`爆頭擊殺 · ${e.def.name}`, "#f59e0b", 1.9);
     }
     this.audio?.playKillChime?.(isHeadshot);
   }
@@ -1016,9 +1102,8 @@ export class BlacklineOps3D {
 
   _explodeAt(x, y, z, radius, maxDmg, isHeavy) {
     this.audio?.playExplosion?.();
-    this._spawnSparks(x, y, z, "#ff8c24", isHeavy ? 22 : 14);
-    this._spawnSparks(x, y + 0.5, z, "#333842", 10);
-
+    this._spawnSparks(x, y, z, "boom", isHeavy ? 14 : 10);
+    this._spawnSparks(x, y + 0.5, z, "smoke", 6);
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const d = Math.hypot(e.x - x, e.z - z);
@@ -1031,19 +1116,22 @@ export class BlacklineOps3D {
     }
   }
 
-  _spawnSparks(x, y, z, color, count = 6) {
-    const mat = new THREE.MeshBasicMaterial({ color });
-    const geo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
+  _spawnSparks(x, y, z, matKey, count = 4) {
+    const mat = this._shared.sparkMats[matKey] || this._shared.sparkMats.stone;
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(geo, mat);
+      if (this.fx.length >= 44) {
+        const old = this.fx.shift();
+        this.worldGroup.remove(old.mesh);
+      }
+      const m = new THREE.Mesh(this._shared.sparkGeo, mat);
       m.position.set(x, y, z);
       this.worldGroup.add(m);
       this.fx.push({
         mesh: m,
         vx: (Math.random() - 0.5) * 11,
-        vy: 2 + Math.random() * 7.5,
+        vy: 2 + Math.random() * 7,
         vz: (Math.random() - 0.5) * 11,
-        ttl: 0.35 + Math.random() * 0.3,
+        ttl: 0.32 + Math.random() * 0.25,
       });
     }
   }
@@ -1057,7 +1145,6 @@ export class BlacklineOps3D {
       s.mesh.position.y += s.vy * dt;
       s.mesh.position.z += s.vz * dt;
       s.mesh.rotation.x += dt * 22;
-      s.mesh.rotation.z += dt * 16;
       if (s.mesh.position.y < 0.03) {
         s.mesh.position.y = 0.03;
         s.vy = Math.abs(s.vy) * 0.35;
@@ -1084,13 +1171,31 @@ export class BlacklineOps3D {
     }
   }
 
-  _collidesSolid(x, z, pad, checkY) {
+  // Exact Oriented Bounding Box (OBB) Collision Helpers
+  _collidesPoint(x, y, z, pad) {
     const cols = this.sector.colliders;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
-      if (x >= c.minX - pad && x <= c.maxX + pad && z >= c.minZ - pad && z <= c.maxZ + pad) {
-        if (checkY >= c.minY && checkY <= c.maxY) return true;
-      }
+      if (y < c.minY || y > c.maxY) continue;
+      const dx = x - c.cx;
+      const dz = z - c.cz;
+      const lx = dx * c.cos - dz * c.sin;
+      const lz = dx * c.sin + dz * c.cos;
+      if (Math.abs(lx) <= c.halfW + pad && Math.abs(lz) <= c.halfD + pad) return true;
+    }
+    return false;
+  }
+
+  _collidesCapsule(x, z, pad, yLow, yHigh) {
+    const cols = this.sector.colliders;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if (yHigh < c.minY || yLow > c.maxY) continue;
+      const dx = x - c.cx;
+      const dz = z - c.cz;
+      const lx = dx * c.cos - dz * c.sin;
+      const lz = dx * c.sin + dz * c.cos;
+      if (Math.abs(lx) <= c.halfW + pad && Math.abs(lz) <= c.halfD + pad) return true;
     }
     return false;
   }
@@ -1099,16 +1204,14 @@ export class BlacklineOps3D {
     const steps = 8;
     for (let s = 1; s < steps; s++) {
       const f = s / steps;
-      const x = x1 + (x2 - x1) * f;
-      const y = y1 + (y2 - y1) * f;
-      const z = z1 + (z2 - z1) * f;
-      if (this._collidesSolid(x, z, 0.05, y)) return true;
+      if (this._collidesPoint(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, z1 + (z2 - z1) * f, 0.05)) return true;
     }
     return false;
   }
 
   _finishOperation(victory) {
     this.mode = "gameover";
+    this.resetInputs();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock?.();
     const p = this.player;
     const accuracy = p.shotsFired > 0 ? p.shotsHit / p.shotsFired : 0;
@@ -1129,7 +1232,6 @@ export class BlacklineOps3D {
     const p = this.player;
     const ws = p.weapons[p.activeWeaponId];
     const ks = evaluateKillstreaks(p.streak);
-    // Compass bearing in degrees [0..360)
     const bearingDeg = ((Math.round((-p.yaw * 180) / Math.PI) % 360) + 360) % 360;
 
     return {
@@ -1148,16 +1250,13 @@ export class BlacklineOps3D {
       grenades: p.grenades,
       activeWeaponId: p.activeWeaponId,
       weaponName: ws.def.name,
-      weaponClass: ws.def.classLabel,
       fireMode: ws.def.fireMode,
       mag: ws.mag,
-      magSize: ws.def.magSize,
       reserve: ws.reserve,
       reloading: p.reloadTimer > 0,
       plating: p.plateTimer > 0,
       scopedLens: this.input.ads && ws.def.scoped && this.camera.fov < 26,
       ads: this.input.ads,
-      holdBreath: this.input.holdBreath,
       hitMarker: this.hitMarkerTimer > 0,
       hitHeadshot: this.hitMarkerHeadshot,
       damageFlash: this.damageFlashTimer > 0,
@@ -1178,32 +1277,21 @@ export class BlacklineOps3D {
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    ctx.fillStyle = "rgba(10, 14, 20, 0.85)";
+    ctx.fillStyle = "rgba(10, 14, 20, 0.86)";
     ctx.fillRect(0, 0, w, h);
-
-    // Subtle tactical grid
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
-    ctx.lineWidth = 1;
-    for (let g = 32; g < w; g += 32) {
-      ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, h); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(w, g); ctx.stroke();
-    }
 
     const scale = w / 136;
     const cx = w * 0.5;
     const cy = h * 0.5;
     const toPt = (wx, wz) => [cx + (wx - this.player.x) * scale, cy + (wz - this.player.z) * scale];
 
-    // Draw Buildings on Radar
-    ctx.fillStyle = "rgba(100, 116, 139, 0.38)";
+    ctx.fillStyle = "rgba(100, 116, 139, 0.36)";
     for (const c of this.sector.colliders) {
       if (c.kind !== "building" && c.kind !== "container") continue;
-      const [x1, y1] = toPt(c.minX, c.minZ);
-      const [x2, y2] = toPt(c.maxX, c.maxZ);
-      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+      const [px, py] = toPt(c.cx, c.cz);
+      ctx.fillRect(px - c.halfW * scale, py - c.halfD * scale, c.halfW * 2 * scale, c.halfD * 2 * scale);
     }
 
-    // Draw Enemies (all visible when UAV active, otherwise nearby/firing)
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (this.uavTimer <= 0 && e.muzzleTimer <= 0 && !e.damaged && Math.hypot(e.x - this.player.x, e.z - this.player.z) > 36) continue;
@@ -1214,7 +1302,6 @@ export class BlacklineOps3D {
       ctx.fill();
     }
 
-    // Player FOV Cone + Arrow at center
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(-this.player.yaw + Math.PI);

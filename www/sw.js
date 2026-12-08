@@ -1,4 +1,4 @@
-const CACHE = "blackline-ops-v1";
+const CACHE = "blackline-ops-v2";
 const ASSETS = [
   "./",
   "./index.html",

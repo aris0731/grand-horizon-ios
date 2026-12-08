@@ -549,27 +549,51 @@ html, body {
   color: #f59e0b;
 }
 
-.weapon-tabs {
+.weapon-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
   display: flex;
-  gap: 4px;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 18;
 }
 .wtab {
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 10px;
-  font-weight: 800;
-  padding: 5px 8px;
-  background: rgba(15, 20, 28, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 96px;
+  height: 46px;
+  padding: 0 12px;
+  background: rgba(12, 16, 24, 0.84);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  color: #cbd5e1;
   cursor: pointer;
+}
+.wtab .wk {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.wtab strong {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 900;
+}
+.wtab small {
+  font-size: 11px;
+  opacity: 0.85;
 }
 .wtab.active {
   color: #090c11;
   background: #f59e0b;
-  border-color: #f59e0b;
+  border-color: #fde68a;
 }
+.wtab.active .wk { color: #090c11; }
 
-/* Sleek Gunmetal Touch Controls (Zero Cartoon Bubbles!) */
+/* Sleek Gunmetal Touch Controls (Zero backdrop-filter lag on iOS!) */
 .touch-look {
   position: fixed;
   top: 0; right: 0; bottom: 0; left: 36%;
@@ -579,7 +603,7 @@ html, body {
 .stick-zone {
   position: fixed;
   left: max(18px, env(safe-area-inset-left));
-  bottom: max(54px, calc(env(safe-area-inset-bottom) + 42px));
+  bottom: max(58px, calc(env(safe-area-inset-bottom) + 46px));
   width: 120px;
   height: 120px;
   pointer-events: auto;
@@ -592,8 +616,8 @@ html, body {
   width: 102px;
   height: 102px;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.24);
-  background: rgba(9, 12, 17, 0.28);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(9, 12, 17, 0.34);
   position: relative;
 }
 .stick-knob {
@@ -602,14 +626,14 @@ html, body {
   width: 42px; height: 42px;
   margin-left: -21px; margin-top: -21px;
   border-radius: 50%;
-  background: rgba(241, 245, 249, 0.58);
+  background: rgba(241, 245, 249, 0.65);
   border: 1px solid rgba(255, 255, 255, 0.5);
 }
 
 .touch-pad {
   position: fixed;
   right: max(16px, env(safe-area-inset-right));
-  bottom: max(92px, calc(env(safe-area-inset-bottom) + 84px));
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 76px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -620,12 +644,11 @@ html, body {
 .pad-row { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
 .tac-btn {
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.34);
-  background: rgba(12, 16, 22, 0.54);
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
+  background: rgba(12, 16, 22, 0.66);
   color: #edf2f7;
   font-weight: 800;
   cursor: pointer;
-  backdrop-filter: blur(4px);
 }
 .tac-btn:active, .tac-btn.active {
   background: rgba(245, 158, 11, 0.35);
@@ -692,13 +715,16 @@ html, body {
   .sel-card { padding: 6px 8px; }
   .sel-card strong { font-size: 12px; }
   .btn-deploy { padding: 8px 18px; font-size: 13px; }
-  .radar-frame { width: 88px; height: 88px; }
-  .hud-bl { width: 156px; bottom: 8px; }
-  .stick-zone { width: 102px; height: 102px; bottom: 38px; }
-  .stick-ring { width: 88px; height: 88px; }
-  .touch-pad { bottom: 72px; gap: 6px; }
-  .tac-btn.sm { width: 40px; height: 40px; font-size: 9.5px; }
-  .tac-btn.md { width: 48px; height: 48px; font-size: 11px; }
-  .tac-btn.fire { width: 68px; height: 68px; font-size: 13px; }
+  .radar-frame { width: 84px; height: 84px; }
+  .hud-bl { width: 146px; bottom: 8px; }
+  .weapon-dock { bottom: 6px; gap: 6px; }
+  .wtab { min-width: 84px; height: 42px; padding: 0 8px; }
+  .wtab strong { font-size: 13px; }
+  .stick-zone { width: 104px; height: 104px; bottom: 42px; }
+  .stick-ring { width: 90px; height: 90px; }
+  .touch-pad { bottom: 68px; gap: 6px; }
+  .tac-btn.sm { width: 42px; height: 42px; font-size: 10px; }
+  .tac-btn.md { width: 50px; height: 50px; font-size: 11px; }
+  .tac-btn.fire { width: 70px; height: 70px; font-size: 13px; }
   .mag-big { font-size: 22px; }
 }
