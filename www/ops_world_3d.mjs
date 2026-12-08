@@ -114,6 +114,8 @@ export class BlacklineOps3D {
     this.damageAngleRad = 0;
     this.damageArcTimer = 0;
     this.recoilVisual = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
     this.boltAnimTimer = 0;
     this.swayX = 0;
     this.swayY = 0;
@@ -318,6 +320,8 @@ export class BlacklineOps3D {
     this.slowMoTimer = 0;
     this.uavTimer = 0;
     this.recoilVisual = 0;
+    this.recoilPitch = 0;
+    this.recoilYaw = 0;
     this.boltAnimTimer = 0;
     this.weaponRig.setActive(this.player.activeWeaponId);
     this.weaponRig.root.visible = true;
@@ -564,6 +568,11 @@ export class BlacklineOps3D {
     if (this.damageArcTimer > 0) this.damageArcTimer = Math.max(0, this.damageArcTimer - rawDt);
     if (this.uavTimer > 0) this.uavTimer = Math.max(0, this.uavTimer - rawDt);
     if (this.recoilVisual > 0) this.recoilVisual = Math.max(0, this.recoilVisual - rawDt * 8.5);
+    const recDecay = Math.exp(-13.5 * rawDt);
+    this.recoilPitch *= recDecay;
+    this.recoilYaw *= recDecay;
+    if (Math.abs(this.recoilPitch) < 0.0002) this.recoilPitch = 0;
+    if (Math.abs(this.recoilYaw) < 0.0002) this.recoilYaw = 0;
     if (this.boltAnimTimer > 0) this.boltAnimTimer = Math.max(0, this.boltAnimTimer - rawDt);
     this.swayX *= Math.exp(-8 * rawDt);
     this.swayY *= Math.exp(-8 * rawDt);
@@ -664,16 +673,18 @@ export class BlacklineOps3D {
       p.hp = Math.min(p.maxHp, p.hp + 4.5 * rawDt);
     }
 
-    // Camera Positioning & Sniper Breath Sway
+    // Camera Positioning, Sniper Breath Sway & Spring-Recovered Recoil Offset (never drifts player aim!)
     const eyeY = p.y + 1.66;
     const breatheAmp = this.input.ads && wDef.scoped && !this.input.holdBreath ? 0.005 : 0.0005;
     const breathPitch = Math.sin(this.time * 1.9) * breatheAmp;
     const breathYaw = Math.cos(this.time * 1.1) * breatheAmp * 0.7;
+    const camPitch = Math.max(-1.2, Math.min(1.12, p.pitch + breathPitch + this.recoilPitch));
+    const camYaw = p.yaw + breathYaw + this.recoilYaw;
 
     this.camera.position.set(p.x, eyeY, p.z);
-    const lookX = p.x + Math.sin(p.yaw + breathYaw) * Math.cos(p.pitch + breathPitch) * 30;
-    const lookY = eyeY + Math.sin(p.pitch + breathPitch) * 30;
-    const lookZ = p.z + Math.cos(p.yaw + breathYaw) * Math.cos(p.pitch + breathPitch) * 30;
+    const lookX = p.x + Math.sin(camYaw) * Math.cos(camPitch) * 30;
+    const lookY = eyeY + Math.sin(camPitch) * 30;
+    const lookZ = p.z + Math.cos(camYaw) * Math.cos(camPitch) * 30;
     this.camera.lookAt(lookX, lookY, lookZ);
 
     const targetFov = this.input.ads ? wDef.adsFov : 66;
@@ -776,9 +787,12 @@ export class BlacklineOps3D {
     p.shotsFired++;
     p.fireCooldown = 1 / wDef.fireRate;
     p.muzzleTimer = 0.055;
-    this.recoilVisual = Math.min(1.0, this.recoilVisual + wDef.recoilKick * 8);
-    p.pitch = Math.min(1.12, p.pitch + wDef.recoilPitch * (this.input.ads ? 0.52 : 0.8));
-    p.yaw += (Math.random() - 0.5) * wDef.recoilYaw;
+    this.recoilVisual = Math.min(1.0, this.recoilVisual + wDef.recoilKick * 7.5);
+    // Capped spring recoil kick that recovers smoothly back to player's exact aim point!
+    const maxKick = wDef.scoped ? 0.062 : 0.036;
+    const kickStep = wDef.recoilPitch * (this.input.ads ? 0.42 : 0.62);
+    this.recoilPitch = Math.min(maxKick, this.recoilPitch + kickStep);
+    this.recoilYaw = Math.max(-0.014, Math.min(0.014, this.recoilYaw + (Math.random() - 0.5) * wDef.recoilYaw * 0.65));
     if (wDef.id === "m24") this.boltAnimTimer = 0.55;
 
     this.audio?.playGunshot?.(wDef.sound, 1.0);
@@ -787,10 +801,11 @@ export class BlacklineOps3D {
     const origin = this.camera.position;
     this.camera.getWorldDirection(this._vDir);
 
-    if (lockedEnemy) {
-      const ty = lockedEnemy.def.isDrone ? lockedEnemy.y : lockedEnemy.y + 1.42;
-      this._vTmp.set(lockedEnemy.x - origin.x, ty - origin.y, lockedEnemy.z - origin.z).normalize();
-      this._vDir.lerp(this._vTmp, 0.7).normalize();
+    const assistTarget = lockedEnemy || this._findCrosshairTarget();
+    if (assistTarget) {
+      const ty = assistTarget.def.isDrone ? assistTarget.y : assistTarget.y + 1.42;
+      this._vTmp.set(assistTarget.x - origin.x, ty - origin.y, assistTarget.z - origin.z).normalize();
+      this._vDir.lerp(this._vTmp, lockedEnemy ? 0.7 : 0.45).normalize();
     }
 
     const spread = this.input.ads ? wDef.adsSpread : wDef.spread;
