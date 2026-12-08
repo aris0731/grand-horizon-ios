@@ -1,4 +1,4 @@
-const CACHE = "blackline-ops-v3";
+const CACHE = "blackline-ops-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,10 +13,25 @@ const ASSETS = [
   "./ops_audio.mjs",
   "./data/ops_data.json",
   "./art/key_art.jpg",
+  "./assets/models/Soldier.glb",
+  "./assets/sfx/carbine_1.mp3",
+  "./assets/sfx/carbine_2.mp3",
+  "./assets/sfx/sniper_1.mp3",
+  "./assets/sfx/sniper_2.mp3",
+  "./assets/sfx/suppressed_1.mp3",
+  "./assets/sfx/smg_1.mp3",
+  "./assets/sfx/reload_ar.mp3",
+  "./assets/sfx/reload_sniper.mp3",
+  "./assets/sfx/explosion_1.mp3",
+  "./assets/sfx/explosion_2.mp3",
+  "./assets/sfx/grenade_throw.mp3",
+  "./assets/sfx/dry_click.mp3",
   "./vendor/three/build/three.module.js",
   "./vendor/three/build/three.core.js",
   "./vendor/three/examples/jsm/environments/RoomEnvironment.js",
   "./vendor/three/examples/jsm/objects/Sky.js",
+  "./vendor/three/examples/jsm/loaders/GLTFLoader.js",
+  "./vendor/three/examples/jsm/utils/SkeletonUtils.js",
   "./manifest.webmanifest",
 ];
 

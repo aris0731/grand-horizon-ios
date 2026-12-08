@@ -1,6 +1,7 @@
 import { OpsProfile, OpsSaveSerializer, gradeMissionPerformance } from "./ops_sim.mjs";
 import { OpsAudio } from "./ops_audio.mjs";
 import { BlacklineOps3D } from "./ops_world_3d.mjs";
+import { preloadSoldierAsset } from "./enemy_factory.mjs";
 
 const SAVE_KEY = "blackline_ops_save_v1";
 const el = (id) => document.getElementById(id);
@@ -78,9 +79,10 @@ function renderLobby() {
   }
 }
 
-function deployOp() {
+async function deployOp() {
   audio.unlock();
   try { screen.orientation?.lock?.("landscape")?.catch?.(() => {}); } catch {}
+  await preloadSoldierAsset();
   el("lobby-layer").classList.add("hidden");
   el("result-modal").classList.add("hidden");
   el("hud-layer").classList.remove("hidden");
@@ -412,6 +414,7 @@ async function boot() {
 
   bindControls();
   renderLobby();
+  preloadSoldierAsset();
   engine.loadLobbyScene(profile.weatherId);
 
   if ("serviceWorker" in navigator) {

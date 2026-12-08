@@ -2,6 +2,25 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Sky } from "three/addons/objects/Sky.js";
 
+const texLoader = new THREE.TextureLoader();
+
+function loadRealPbrSet(prefix, repX, repY, maxAniso) {
+  const prep = (url, srgb) => {
+    const t = texLoader.load(url);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repX, repY);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.anisotropy = maxAniso;
+    return t;
+  };
+  return {
+    map: prep(`./assets/textures/${prefix}_diff.jpg`, true),
+    normalMap: prep(`./assets/textures/${prefix}_nor.jpg`, false),
+    roughnessMap: prep(`./assets/textures/${prefix}_rough.jpg`, false),
+  };
+}
+
 function makeCanvas(w, h) {
   const c = document.createElement("canvas");
   c.width = w;
@@ -14,249 +33,49 @@ function hash2d(x, y) {
   return n - Math.floor(n);
 }
 
-function heightToNormalTexture(heightCanvas, strength = 2.2, repeatX = 1, repeatY = 1, maxAniso = 4) {
-  const w = heightCanvas.width;
-  const h = heightCanvas.height;
-  const src = heightCanvas.getContext("2d").getImageData(0, 0, w, h).data;
-  const outC = makeCanvas(w, h);
-  const outCtx = outC.getContext("2d");
-  const dstImg = outCtx.createImageData(w, h);
-  const dst = dstImg.data;
-
-  const sample = (x, y) => {
-    const wx = ((x % w) + w) % w;
-    const wy = ((y % h) + h) % h;
-    return src[(wy * w + wx) * 4] / 255;
-  };
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const l = sample(x - 1, y);
-      const r = sample(x + 1, y);
-      const u = sample(x, y - 1);
-      const d = sample(x, y + 1);
-      const dx = (l - r) * strength;
-      const dy = (u - d) * strength;
-      const len = Math.hypot(dx, dy, 1.0);
-      const idx = (y * w + x) * 4;
-      dst[idx] = Math.round(((dx / len) * 0.5 + 0.5) * 255);
-      dst[idx + 1] = Math.round(((dy / len) * 0.5 + 0.5) * 255);
-      dst[idx + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
-      dst[idx + 3] = 255;
-    }
-  }
-  outCtx.putImageData(dstImg, 0, 0);
-
-  const tex = new THREE.CanvasTexture(outC);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
-function finalizeTex(canvas, { srgb = true, repeatX = 1, repeatY = 1, maxAniso = 4 } = {}) {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.anisotropy = maxAniso;
-  return tex;
-}
-
-function buildAsphaltMaps(isWet, maxAniso, S) {
-  const colC = makeCanvas(S, S);
-  const hgtC = makeCanvas(S, S);
-  const rghC = makeCanvas(S, S);
-  const cCtx = colC.getContext("2d");
-  const hCtx = hgtC.getContext("2d");
-  const rCtx = rghC.getContext("2d");
-
-  cCtx.fillStyle = isWet ? "#21252b" : "#34373c";
-  cCtx.fillRect(0, 0, S, S);
-  hCtx.fillStyle = "#808080";
-  hCtx.fillRect(0, 0, S, S);
-  rCtx.fillStyle = isWet ? "#9c9c9c" : "#d8d8d8";
-  rCtx.fillRect(0, 0, S, S);
-
-  const specks = S * 18;
-  for (let i = 0; i < specks; i++) {
-    const x = Math.floor(hash2d(i, 1.3) * S);
-    const y = Math.floor(hash2d(i, 7.9) * S);
-    const v = Math.floor(hash2d(x, y) * 38);
-    cCtx.fillStyle = `rgb(${28 + v},${31 + v},${35 + v})`;
-    cCtx.fillRect(x, y, 2, 2);
-    const hv = 100 + Math.floor(hash2d(x + 3, y + 5) * 65);
-    hCtx.fillStyle = `rgb(${hv},${hv},${hv})`;
-    hCtx.fillRect(x, y, 2, 2);
-  }
-
-  cCtx.strokeStyle = "rgba(12,14,18,0.65)";
-  hCtx.strokeStyle = "#303030";
-  cCtx.lineWidth = 2;
-  hCtx.lineWidth = 3;
-  cCtx.strokeRect(1, 1, S - 2, S - 2);
-  hCtx.strokeRect(1, 1, S - 2, S - 2);
-
-  const puddleCount = isWet ? 7 : 3;
-  for (let p = 0; p < puddleCount; p++) {
-    const px = hash2d(p * 11, 2.1) * S;
-    const py = hash2d(p * 17, 5.7) * S;
-    const pr = (isWet ? 0.14 : 0.08) * S + hash2d(p, 9.4) * S * 0.12;
-    const gR = rCtx.createRadialGradient(px, py, pr * 0.15, px, py, pr);
-    gR.addColorStop(0, isWet ? "#141414" : "#686868");
-    gR.addColorStop(1, "rgba(180,180,180,0)");
-    rCtx.fillStyle = gR;
-    rCtx.beginPath();
-    rCtx.arc(px, py, pr, 0, Math.PI * 2);
-    rCtx.fill();
-  }
-
-  return {
-    map: finalizeTex(colC, { srgb: true, repeatX: 16, repeatY: 16, maxAniso }),
-    normalMap: heightToNormalTexture(hgtC, 2.0, 16, 16, maxAniso),
-    roughnessMap: finalizeTex(rghC, { srgb: false, repeatX: 16, repeatY: 16, maxAniso }),
-  };
-}
-
-function buildConcreteMaps(baseHex, maxAniso, S, repX = 2, repY = 2) {
-  const colC = makeCanvas(S, S);
-  const hgtC = makeCanvas(S, S);
-  const cCtx = colC.getContext("2d");
-  const hCtx = hgtC.getContext("2d");
-
-  cCtx.fillStyle = baseHex;
-  cCtx.fillRect(0, 0, S, S);
-  hCtx.fillStyle = "#888888";
-  hCtx.fillRect(0, 0, S, S);
-
-  for (let i = 0; i < S * 8; i++) {
-    const x = hash2d(i, 3.1) * S;
-    const y = hash2d(i, 8.2) * S;
-    const sz = 2 + hash2d(i, 4.7) * 6;
-    const dark = hash2d(x, y) > 0.5;
-    cCtx.fillStyle = dark ? "rgba(15,18,22,0.08)" : "rgba(240,235,225,0.05)";
-    cCtx.fillRect(x, y, sz, sz);
-    const hv = dark ? 112 : 148;
-    hCtx.fillStyle = `rgba(${hv},${hv},${hv},0.35)`;
-    hCtx.fillRect(x, y, sz, sz);
-  }
-
-  const step = S / 4;
-  cCtx.strokeStyle = "rgba(18,20,24,0.42)";
-  hCtx.strokeStyle = "#3c3c3c";
-  cCtx.lineWidth = 2;
-  hCtx.lineWidth = 3;
-  for (let g = 0; g <= S; g += step) {
-    cCtx.beginPath(); cCtx.moveTo(g, 0); cCtx.lineTo(g, S); cCtx.stroke();
-    hCtx.beginPath(); hCtx.moveTo(g, 0); hCtx.lineTo(g, S); hCtx.stroke();
-    cCtx.beginPath(); cCtx.moveTo(0, g); cCtx.lineTo(S, g); cCtx.stroke();
-    hCtx.beginPath(); hCtx.moveTo(0, g); hCtx.lineTo(S, g); hCtx.stroke();
-
-    const grd = cCtx.createLinearGradient(0, g, 0, g + step * 0.35);
-    grd.addColorStop(0, "rgba(18,16,14,0.26)");
-    grd.addColorStop(1, "rgba(18,16,14,0)");
-    cCtx.fillStyle = grd;
-    cCtx.fillRect(0, g, S, step * 0.35);
-  }
-
-  return {
-    map: finalizeTex(colC, { srgb: true, repeatX: repX, repeatY: repY, maxAniso }),
-    normalMap: heightToNormalTexture(hgtC, 2.5, repX, repY, maxAniso),
-  };
-}
-
-function buildCorrugatedSteelMaps(baseHex, stencil, maxAniso, S) {
-  const colC = makeCanvas(S, S);
-  const hgtC = makeCanvas(S, S);
-  const cCtx = colC.getContext("2d");
-  const hCtx = hgtC.getContext("2d");
-
-  cCtx.fillStyle = baseHex;
-  cCtx.fillRect(0, 0, S, S);
-  for (let x = 0; x < S; x++) {
-    const wave = Math.sin((x / S) * Math.PI * 2 * 16);
-    const hv = Math.round(128 + wave * 92);
-    hCtx.fillStyle = `rgb(${hv},${hv},${hv})`;
-    hCtx.fillRect(x, 0, 1, S);
-    cCtx.fillStyle = wave > 0 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.18)";
-    cCtx.fillRect(x, 0, 1, S);
-  }
-  cCtx.fillStyle = "rgba(82,42,24,0.42)";
-  cCtx.fillRect(0, S - S * 0.08, S, S * 0.08);
-  if (stencil) {
-    cCtx.fillStyle = "rgba(235,235,225,0.72)";
-    cCtx.font = `900 ${Math.round(S * 0.09)}px monospace`;
-    cCtx.fillText(stencil, S * 0.08, S * 0.28);
-  }
-
-  return {
-    map: finalizeTex(colC, { srgb: true, repeatX: 1, repeatY: 1, maxAniso }),
-    normalMap: heightToNormalTexture(hgtC, 3.2, 1, 1, maxAniso),
-  };
-}
-
-function buildGunmetalMaps(maxAniso) {
+function buildGunmetalTexture(maxAniso) {
   const S = 128;
-  const colC = makeCanvas(S, S);
-  const hgtC = makeCanvas(S, S);
-  const cCtx = colC.getContext("2d");
-  const hCtx = hgtC.getContext("2d");
-
-  cCtx.fillStyle = "#2b3038";
-  cCtx.fillRect(0, 0, S, S);
-  hCtx.fillStyle = "#808080";
-  hCtx.fillRect(0, 0, S, S);
-
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#2b3038";
+  ctx.fillRect(0, 0, S, S);
   for (let y = 0; y < S; y++) {
     const v = Math.floor(hash2d(y, 4.2) * 20);
-    cCtx.fillStyle = `rgb(${36 + v},${40 + v},${46 + v})`;
-    cCtx.fillRect(0, y, S, 1);
-    const hv = 115 + Math.floor(hash2d(y, 9.1) * 26);
-    hCtx.fillStyle = `rgb(${hv},${hv},${hv})`;
-    hCtx.fillRect(0, y, S, 1);
+    ctx.fillStyle = `rgb(${38 + v},${42 + v},${48 + v})`;
+    ctx.fillRect(0, y, S, 1);
   }
-  return {
-    map: finalizeTex(colC, { srgb: true, repeatX: 2, repeatY: 2, maxAniso }),
-    normalMap: heightToNormalTexture(hgtC, 1.2, 2, 2, maxAniso),
-  };
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 2);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  return t;
 }
 
-function buildWoodCrateMaps(maxAniso) {
+function buildWoodCrateTexture(maxAniso) {
   const S = 128;
-  const colC = makeCanvas(S, S);
-  const hgtC = makeCanvas(S, S);
-  const cCtx = colC.getContext("2d");
-  const hCtx = hgtC.getContext("2d");
-
-  cCtx.fillStyle = "#6c5338";
-  cCtx.fillRect(0, 0, S, S);
-  hCtx.fillStyle = "#909090";
-  hCtx.fillRect(0, 0, S, S);
-
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#6c5338";
+  ctx.fillRect(0, 0, S, S);
   for (let y = 0; y < S; y += 2) {
     const g = Math.floor(hash2d(y, 1.9) * 18);
-    cCtx.fillStyle = `rgb(${98 + g},${74 + g},${48 + g})`;
-    cCtx.fillRect(0, y, S, 2);
+    ctx.fillStyle = `rgb(${98 + g},${74 + g},${48 + g})`;
+    ctx.fillRect(0, y, S, 2);
   }
-  cCtx.strokeStyle = "#302216";
-  hCtx.strokeStyle = "#252525";
-  cCtx.lineWidth = 3;
-  hCtx.lineWidth = 3;
+  ctx.strokeStyle = "#2e2115";
+  ctx.lineWidth = 3;
   for (let p = 32; p < S; p += 32) {
-    cCtx.beginPath(); cCtx.moveTo(0, p); cCtx.lineTo(S, p); cCtx.stroke();
-    hCtx.beginPath(); hCtx.moveTo(0, p); hCtx.lineTo(S, p); hCtx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke();
   }
-  cCtx.lineWidth = 10;
-  cCtx.strokeStyle = "#533d28";
-  cCtx.strokeRect(5, 5, S - 10, S - 10);
-
-  return {
-    map: finalizeTex(colC, { srgb: true, repeatX: 1, repeatY: 1, maxAniso }),
-    normalMap: heightToNormalTexture(hgtC, 2.2, 1, 1, maxAniso),
-  };
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = "#513c27";
+  ctx.strokeRect(5, 5, S - 10, S - 10);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  return t;
 }
 
 let cachedEnvTex = null;
@@ -276,23 +95,22 @@ export function setupAtmosphericSkyAndIBL(renderer, scene, weatherCfg) {
   u.sunPosition.value.copy(sunDir);
 
   if (weatherCfg.id === "rain_night") {
-    scene.background = new THREE.Color("#0d1522");
+    scene.background = new THREE.Color("#111b2b");
   } else {
     scene.background = null;
     scene.add(sky);
   }
 
-  scene.fog = new THREE.FogExp2(weatherCfg.fogColor, weatherCfg.fogDensity);
-  renderer.toneMappingExposure = weatherCfg.exposure;
+  scene.fog = new THREE.FogExp2(weatherCfg.fogColor, weatherCfg.fogDensity * 0.78);
+  renderer.toneMappingExposure = weatherCfg.exposure * 1.08;
 
-  // Bake PMREM IBL ONCE and reuse across missions so iOS VRAM never spikes!
   if (!cachedEnvTex) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     cachedEnvTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
   }
   scene.environment = cachedEnvTex;
-  scene.environmentIntensity = weatherCfg.id === "rain_night" ? 0.55 : 0.85;
+  scene.environmentIntensity = weatherCfg.id === "rain_night" ? 0.72 : 1.0;
 
   return { sky, sunDir, envTex: cachedEnvTex };
 }
@@ -304,123 +122,134 @@ export function createPbrMaterialLibrary(renderer, weatherCfg, isMobile = false)
   if (matCache.has(key)) return matCache.get(key);
 
   const maxAniso = Math.min(isMobile ? 4 : 8, renderer.capabilities.getMaxAnisotropy?.() || 4);
-  const S = isMobile ? 256 : 512;
   const isWet = !!weatherCfg.rain;
 
-  const asphaltMaps = buildAsphaltMaps(isWet, maxAniso, S);
-  const concreteMaps = buildConcreteMaps("#7c7a74", maxAniso, S, 2, 2);
-  const bunkerMaps = buildConcreteMaps("#666a6d", maxAniso, S, 1, 1);
-  const stuccoMaps = buildConcreteMaps("#9d8c73", maxAniso, S, 2, 2);
-  const steelOlive = buildCorrugatedSteelMaps("#3b4a39", "OPS-04", maxAniso, S);
-  const steelNavy = buildCorrugatedSteelMaps("#263952", "NAV-72", maxAniso, S);
-  const steelRust = buildCorrugatedSteelMaps("#6b3628", "HAZ-19", maxAniso, S);
-  const gunMaps = buildGunmetalMaps(maxAniso);
-  const woodMaps = buildWoodCrateMaps(maxAniso);
+  // REAL CC0 Poly Haven 1K Photogrammetry Scans (Diffuse + Normal + Roughness)
+  const asphaltPbr = loadRealPbrSet("asphalt", 18, 18, maxAniso);
+  const concretePbr = loadRealPbrSet("concrete", 3, 2, maxAniso);
+  const bunkerPbr = loadRealPbrSet("concrete", 2, 2, maxAniso);
+  const metalPbr = loadRealPbrSet("metal", 2, 1, maxAniso);
+  const gunTex = buildGunmetalTexture(maxAniso);
+  const woodTex = buildWoodCrateTexture(maxAniso);
 
   const lib = {
     asphalt: new THREE.MeshStandardMaterial({
-      ...asphaltMaps,
-      roughness: isWet ? 0.62 : 0.92,
-      metalness: isWet ? 0.14 : 0.04,
-      envMapIntensity: isWet ? 1.3 : 0.55,
+      ...asphaltPbr,
+      color: isWet ? "#7d8896" : "#b8bcc2",
+      roughness: isWet ? 0.45 : 0.92,
+      metalness: isWet ? 0.22 : 0.04,
+      envMapIntensity: isWet ? 1.55 : 0.65,
+      normalScale: new THREE.Vector2(1.4, 1.4),
     }),
     concrete: new THREE.MeshStandardMaterial({
-      ...concreteMaps,
-      roughness: 0.88,
+      ...concretePbr,
+      color: "#c8c5be",
+      roughness: 0.9,
       metalness: 0.04,
-      envMapIntensity: 0.5,
+      envMapIntensity: 0.55,
+      normalScale: new THREE.Vector2(1.3, 1.3),
     }),
     bunker: new THREE.MeshStandardMaterial({
-      ...bunkerMaps,
-      roughness: 0.85,
+      ...bunkerPbr,
+      color: "#969ba0",
+      roughness: 0.88,
       metalness: 0.08,
-      envMapIntensity: 0.55,
+      envMapIntensity: 0.6,
+      normalScale: new THREE.Vector2(1.2, 1.2),
     }),
     stucco: new THREE.MeshStandardMaterial({
-      ...stuccoMaps,
-      roughness: 0.92,
+      ...concretePbr,
+      color: "#d4c3a7",
+      roughness: 0.94,
       metalness: 0.02,
-      envMapIntensity: 0.42,
+      envMapIntensity: 0.48,
+      normalScale: new THREE.Vector2(1.0, 1.0),
     }),
     containerOlive: new THREE.MeshStandardMaterial({
-      ...steelOlive,
-      metalness: 0.62,
+      ...metalPbr,
+      color: "#5f7459",
+      metalness: 0.65,
       roughness: 0.52,
-      envMapIntensity: 1.0,
+      envMapIntensity: 1.05,
+      normalScale: new THREE.Vector2(1.6, 1.6),
     }),
     containerNavy: new THREE.MeshStandardMaterial({
-      ...steelNavy,
-      metalness: 0.65,
+      ...metalPbr,
+      color: "#436085",
+      metalness: 0.68,
       roughness: 0.48,
-      envMapIntensity: 1.05,
+      envMapIntensity: 1.1,
+      normalScale: new THREE.Vector2(1.6, 1.6),
     }),
     containerRust: new THREE.MeshStandardMaterial({
-      ...steelRust,
-      metalness: 0.55,
-      roughness: 0.62,
-      envMapIntensity: 0.85,
+      ...metalPbr,
+      color: "#9c5743",
+      metalness: 0.58,
+      roughness: 0.6,
+      envMapIntensity: 0.95,
+      normalScale: new THREE.Vector2(1.6, 1.6),
     }),
     darkSteel: new THREE.MeshStandardMaterial({
-      ...gunMaps,
-      color: "#525a64",
+      map: gunTex,
+      color: "#606a76",
       metalness: 0.86,
-      roughness: 0.36,
-      envMapIntensity: 1.15,
+      roughness: 0.34,
+      envMapIntensity: 1.2,
     }),
     gunmetal: new THREE.MeshStandardMaterial({
-      ...gunMaps,
-      color: "#88919c",
-      metalness: 0.9,
-      roughness: 0.3,
-      envMapIntensity: 1.25,
+      map: gunTex,
+      color: "#95a0ad",
+      metalness: 0.92,
+      roughness: 0.28,
+      envMapIntensity: 1.35,
     }),
     gunFde: new THREE.MeshStandardMaterial({
-      ...gunMaps,
-      color: "#8b7a5e",
-      metalness: 0.35,
-      roughness: 0.58,
-      envMapIntensity: 0.85,
+      map: gunTex,
+      color: "#a28f70",
+      metalness: 0.32,
+      roughness: 0.54,
+      envMapIntensity: 0.9,
     }),
     chromeBarrel: new THREE.MeshStandardMaterial({
-      color: "#c5ccd4",
-      metalness: 0.95,
-      roughness: 0.22,
-      envMapIntensity: 1.4,
+      color: "#d0d7e0",
+      metalness: 0.96,
+      roughness: 0.2,
+      envMapIntensity: 1.45,
     }),
     polymer: new THREE.MeshStandardMaterial({
-      color: "#1a1e24",
+      color: "#1e232a",
       metalness: 0.08,
-      roughness: 0.72,
-      envMapIntensity: 0.55,
+      roughness: 0.7,
+      envMapIntensity: 0.6,
     }),
     sandbag: new THREE.MeshStandardMaterial({
-      color: "#8f8065",
+      color: "#9f8f73",
       roughness: 0.95,
       metalness: 0.02,
       envMapIntensity: 0.35,
     }),
     woodCrate: new THREE.MeshStandardMaterial({
-      ...woodMaps,
+      map: woodTex,
       roughness: 0.86,
       metalness: 0.05,
-      envMapIntensity: 0.45,
+      envMapIntensity: 0.48,
     }),
     explosiveBarrel: new THREE.MeshStandardMaterial({
-      color: "#9f221d",
+      color: "#b9251e",
       metalness: 0.68,
-      roughness: 0.38,
-      envMapIntensity: 1.1,
+      roughness: 0.36,
+      envMapIntensity: 1.15,
     }),
     hazardBand: new THREE.MeshStandardMaterial({
-      color: "#d99b1e",
-      metalness: 0.3,
-      roughness: 0.55,
+      color: "#eab308",
+      metalness: 0.25,
+      roughness: 0.5,
     }),
     tacticalGlass: new THREE.MeshStandardMaterial({
-      color: "#152333",
-      metalness: 0.78,
-      roughness: 0.12,
-      envMapIntensity: 1.5,
+      color: "#1b2e42",
+      metalness: 0.82,
+      roughness: 0.1,
+      envMapIntensity: 1.6,
     }),
     opticGlass: new THREE.MeshStandardMaterial({
       color: "#38bdf8",
@@ -431,26 +260,26 @@ export function createPbrMaterialLibrary(renderer, weatherCfg, isMobile = false)
       depthWrite: false,
     }),
     warmLamp: new THREE.MeshStandardMaterial({
-      color: "#fff3d1",
+      color: "#fff4d6",
       emissive: "#ffb347",
-      emissiveIntensity: 3.0,
+      emissiveIntensity: 3.2,
       roughness: 0.2,
     }),
     gloveFabric: new THREE.MeshStandardMaterial({
-      color: "#22262b",
-      roughness: 0.85,
+      color: "#262b32",
+      roughness: 0.82,
       metalness: 0.05,
     }),
     sleeveCamo: new THREE.MeshStandardMaterial({
-      color: "#3d4637",
-      roughness: 0.9,
+      color: "#4a5543",
+      roughness: 0.88,
       metalness: 0.02,
     }),
     brassShell: new THREE.MeshStandardMaterial({
-      color: "#d4a84b",
+      color: "#ddb252",
       metalness: 0.92,
       roughness: 0.24,
-      envMapIntensity: 1.35,
+      envMapIntensity: 1.4,
     }),
   };
 

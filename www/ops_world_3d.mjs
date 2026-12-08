@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { setupAtmosphericSkyAndIBL, createPbrMaterialLibrary } from "./pbr_materials.mjs";
 import { createFpsWeaponRig } from "./weapon_factory.mjs";
-import { createTacticalEnemy, animateEnemyRig } from "./enemy_factory.mjs";
+import { createTacticalEnemy, animateEnemyRig, preloadSoldierAsset } from "./enemy_factory.mjs";
 import { buildUrbanSector } from "./sector_builder.mjs";
 import { computeBallisticDamage, evaluateKillstreaks } from "./ops_sim.mjs";
 
@@ -66,7 +66,11 @@ export class BlacklineOps3D {
         smoke: new THREE.MeshBasicMaterial({ color: "#333842" }),
       },
       nadeGeo: new THREE.DodecahedronGeometry(0.14, 1),
+      blastGeo: new THREE.SphereGeometry(1, 14, 10),
+      blastMat: new THREE.MeshBasicMaterial({ color: "#ff9b2e", transparent: true, opacity: 0.82 }),
     };
+    this.blasts = [];
+    this.cameraShake = 0;
 
     // Temp vectors to avoid per-frame GC stalls
     this._vDir = new THREE.Vector3();
@@ -167,11 +171,13 @@ export class BlacklineOps3D {
     for (const g of this.grenades) this.worldGroup.remove(g.mesh);
     for (const s of this.shells) this.worldGroup.remove(s.mesh);
     for (const f of this.fx) this.worldGroup.remove(f.mesh);
+    for (const bl of this.blasts) this.worldGroup.remove(bl.mesh);
     this.enemies = [];
     this.bullets = [];
     this.grenades = [];
     this.shells = [];
     this.fx = [];
+    this.blasts = [];
   }
 
   _ensureScene(weatherId) {
@@ -433,7 +439,7 @@ export class BlacklineOps3D {
     if (this.player.reloadTimer > 0 || ws.mag >= ws.def.magSize || ws.reserve <= 0) return;
     this.player.reloadTimer = ws.def.reloadSec;
     this.input.ads = false;
-    this.audio?.playReload?.();
+    this.audio?.playReload?.(ws.def.scoped);
   }
 
   triggerArmorPlate() {
@@ -464,7 +470,7 @@ export class BlacklineOps3D {
       vz: this._vDir.z * 23,
       fuse: 2.0,
     });
-    this.audio?.playWeaponSwap?.();
+    this.audio?.playGrenadeThrow?.();
   }
 
   triggerKillstreak(kind) {
@@ -681,7 +687,11 @@ export class BlacklineOps3D {
     const camPitch = Math.max(-1.2, Math.min(1.12, p.pitch + breathPitch + this.recoilPitch));
     const camYaw = p.yaw + breathYaw + this.recoilYaw;
 
-    this.camera.position.set(p.x, eyeY, p.z);
+    const shakeX = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake * 0.35 : 0;
+    const shakeY = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake * 0.35 : 0;
+    this.cameraShake = Math.max(0, this.cameraShake - rawDt * 2.8);
+
+    this.camera.position.set(p.x + shakeX, eyeY + shakeY, p.z);
     const lookX = p.x + Math.sin(camYaw) * Math.cos(camPitch) * 30;
     const lookY = eyeY + Math.sin(camPitch) * 30;
     const lookZ = p.z + Math.cos(camYaw) * Math.cos(camPitch) * 30;
@@ -969,16 +979,16 @@ export class BlacklineOps3D {
       e.rig.root.position.set(e.x, e.y, e.z);
       e.rig.root.rotation.y = e.yaw;
 
-      const showHp = e.damaged || this.uavTimer > 0;
+      const showHp = hasLOS || e.damaged || this.uavTimer > 0;
       e.rig.hpBg.visible = showHp;
       if (showHp) {
         e.rig.hpBg.lookAt(this.camera.position);
         const frac = Math.max(0.01, e.hp / e.maxHp);
         e.rig.hpFill.scale.x = frac;
-        e.rig.hpFill.position.x = -(1 - frac) * 0.4;
+        e.rig.hpFill.position.x = -(1 - frac) * 0.45;
       }
 
-      animateEnemyRig(e.rig, { speed: e.speed, aiming: hasLOS, time: this.time + i * 0.5 });
+      animateEnemyRig(e.rig, { speed: e.speed, dt });
     }
   }
 
@@ -1116,7 +1126,18 @@ export class BlacklineOps3D {
   }
 
   _explodeAt(x, y, z, radius, maxDmg, isHeavy) {
-    this.audio?.playExplosion?.();
+    const distP = this.player ? Math.hypot(this.player.x - x, this.player.z - z) : 20;
+    const distScale = Math.max(0.28, 1 - distP / 95);
+    this.audio?.playExplosion?.(distScale);
+    this.cameraShake = Math.min(1.0, this.cameraShake + distScale * (isHeavy ? 0.95 : 0.65));
+
+    // Fiery expanding shockwave fireball!
+    const blastMesh = new THREE.Mesh(this._shared.blastGeo, this._shared.blastMat.clone());
+    blastMesh.position.set(x, y + 0.5, z);
+    blastMesh.scale.setScalar(0.6);
+    this.worldGroup.add(blastMesh);
+    this.blasts.push({ mesh: blastMesh, age: 0, maxAge: 0.42, maxR: isHeavy ? 6.5 : 4.5 });
+
     this._spawnSparks(x, y, z, "boom", isHeavy ? 14 : 10);
     this._spawnSparks(x, y + 0.5, z, "smoke", 6);
     for (const e of this.enemies) {
@@ -1182,6 +1203,18 @@ export class BlacklineOps3D {
       if (f.ttl <= 0) {
         this.worldGroup.remove(f.mesh);
         this.fx.splice(i, 1);
+      }
+    }
+    for (let i = this.blasts.length - 1; i >= 0; i--) {
+      const bl = this.blasts[i];
+      bl.age += dt;
+      const t = Math.min(1, bl.age / bl.maxAge);
+      bl.mesh.scale.setScalar(0.6 + t * bl.maxR);
+      bl.mesh.material.opacity = (1 - t) * 0.85;
+      if (bl.age >= bl.maxAge) {
+        bl.mesh.material.dispose();
+        this.worldGroup.remove(bl.mesh);
+        this.blasts.splice(i, 1);
       }
     }
   }
