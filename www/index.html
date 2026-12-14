@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>翰林 i 英語｜7年級英語學習大師（支援 7上~9下 跨年級擴充）</title>
+  <!-- iOS / Android PWA Meta -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="翰林i英語" />
+  <meta name="theme-color" content="#ffffff" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top App Bar -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-logo">i英</div>
+        <div>
+          <div class="brand-title">翰林 i 英語・國中學習大師</div>
+          <div class="brand-sub">7年級上冊完整課本教材 ‧ 支援 7下~9下 跨年級動態擴充</div>
+        </div>
+      </div>
+
+      <!-- Grade Selector Bar -->
+      <div id="grade-switcher" class="grade-switcher"></div>
+
+      <div class="header-actions">
+        <a href="https://books.hanlin.com.tw/product/1020131" target="_blank" rel="noopener" class="icon-btn link-btn" title="開啟翰林 i 英語（1上）官方教材頁">
+          📘 翰林教材參考
+        </a>
+        <button id="btn-lan-share" class="icon-btn" onclick="openIosModal()">📱 手機/平板連線</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Unit Selection Bar -->
+  <section class="level-bar-wrapper">
+    <div id="unit-bar" class="level-bar"></div>
+  </section>
+
+  <!-- Main Workspace -->
+  <main class="main-container">
+    <div id="unit-banner" class="level-banner"></div>
+    <div id="main-view"></div>
+  </main>
+
+  <!-- Mobile / iOS / Android LAN & PWA Modal -->
+  <div id="ios-modal" class="modal-backdrop" onclick="if(event.target===this)closeIosModal()">
+    <div class="modal-panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <h3 style="color:var(--text-primary);">📱 手機 / 平板 (iOS & Android) 連線與安裝指南</h3>
+        <button class="icon-btn" onclick="closeIosModal()">✕</button>
+      </div>
+      <div id="lan-url-box" style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:14px;margin-bottom:14px;">
+        <div style="font-weight:700;color:#c2410c;margin-bottom:4px;">🌐 在同一 Wi-Fi 下，用手機或 iPad 瀏覽器開啟以下網址：</div>
+        <div id="lan-url-text" style="font-size:1.15rem;font-weight:800;color:#059669;word-break:break-all;">載入區域網路網址中...</div>
+      </div>
+      <ol style="padding-left:20px;line-height:1.75;color:var(--text-primary);font-size:0.92rem;">
+        <li><strong>iPhone / iPad 全螢幕 App 安裝（免上架、永久不過期）：</strong><br/>
+          使用 <strong>Safari</strong> 開啟上方網址 → 點選底部中間「<strong>分享按鈕 (⬆️)</strong>」→ 選擇「<strong>加入主畫面 (Add to Home Screen)</strong>」→ 點擊「新增」。即可從主畫面全螢幕啟動並支援<strong>離線背單字與測驗</strong>！
+        </li>
+        <li style="margin-top:8px;"><strong>Android 手機 / 平板安裝：</strong><br/>
+          使用 <strong>Chrome</strong> 開啟上方網址 → 點選右上角選單「<strong>⋮</strong>」→ 選擇「<strong>加到主畫面 / 安裝應用程式</strong>」。
+        </li>
+      </ol>
+    </div>
+  </div>
+
+  <!-- Bottom Tab Navigation -->
+  <nav class="bottom-nav">
+    <div class="bottom-nav-inner">
+      <button class="nav-tab active" data-tab="vocab" onclick="switchTab('vocab')">
+        <span class="nav-icon">🎴</span>
+        <span>單字與拼字</span>
+      </button>
+      <button class="nav-tab" data-tab="grammar" onclick="switchTab('grammar')">
+        <span class="nav-icon">📖</span>
+        <span>文法句型</span>
+      </button>
+      <button class="nav-tab" data-tab="dialogue" onclick="switchTab('dialogue')">
+        <span class="nav-icon">💬</span>
+        <span>課文對話</span>
+      </button>
+      <button class="nav-tab" data-tab="quiz" onclick="switchTab('quiz')">
+        <span class="nav-icon">🏆</span>
+        <span>段考測驗</span>
+      </button>
+      <button class="nav-tab" data-tab="manage" onclick="switchTab('manage')">
+        <span class="nav-icon">📚</span>
+        <span>年級與擴充</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Curriculum & Reference Scripts -->
+  <script src="data/starter_abc_phonics.js"></script>
+  <script src="data/grade_7a_hanlin.js"></script>
+  <script src="data/grade_future_templates.js"></script>
+  <script src="data/grade_registry.js"></script>
+  <script src="app.js"></script>
+  <script>
+    function openIosModal() {
+      document.getElementById('ios-modal').classList.add('open');
+      fetch('/api/lan-info')
+        .then(r => r.json())
+        .then(d => {
+          document.getElementById('lan-url-text').innerText = d.url;
+        })
+        .catch(() => {
+          document.getElementById('lan-url-text').innerText = window.location.origin;
+        });
+    }
+    function closeIosModal() {
+      document.getElementById('ios-modal').classList.remove('open');
+    }
+    (function () {
+      const isNativeCap = window.location.protocol === 'capacitor:' || !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+      if (isNativeCap) {
+        const lanBtn = document.getElementById('btn-lan-share');
+        if (lanBtn) lanBtn.style.display = 'none';
+      } else if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "appId": "com.hanlin.ienglish.study",
+  "appName": "翰林i英語",
+  "webDir": "www",
+  "server": {
+    "iosScheme": "capacitor"
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "allowsLinkPreview": false,
+    "scrollEnabled": true,
+    "backgroundColor": "#fdfaf6"
+  }
+}

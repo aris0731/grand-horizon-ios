@@ -1,0 +1,22 @@
+{
+  "name": "翰林 i 英語・國中學習大師",
+  "short_name": "翰林i英語",
+  "description": "7年級上冊完整教材（翰林 i 英語 1上）與 7下~9下跨年級擴充英語學習 App",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#ffffff",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
